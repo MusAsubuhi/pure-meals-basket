@@ -1303,3 +1303,7 @@ a.order-service-card{text-decoration:none;color:inherit;display:flex;flex-direct
 .faq-item summary::after { content: "+"; float: right; color: var(--pmb-gold); font-size: 1.3em; line-height: 1; }
 .faq-item[open] summary::after { content: "\2212"; }
 .faq-item p { margin: 0 0 18px; line-height: 1.7; color: var(--pmb-brown); }
+
+/* Honeypot field on the feedback form: kept off screen for people, visible to bots */
+.form-extra { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+#bot-check:not(:empty) { margin-bottom: 1rem; }

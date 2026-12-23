@@ -15,6 +15,9 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_
 
 const PMB_WHATSAPP_NUMBER = '+254737953292';
 
+// Cloudflare Turnstile site key (public). Empty means the bot check is not switched on yet.
+const TURNSTILE_SITE_KEY = '';
+
 document.addEventListener('DOMContentLoaded', function () {
 
   /* ---------- 1. Mobile navbar hamburger toggle ---------- */
@@ -69,14 +72,52 @@ document.addEventListener('DOMContentLoaded', function () {
   var formMessage = document.getElementById('form-message');
 
   if (feedbackForm) {
+    var botWidget = null;
+    if (TURNSTILE_SITE_KEY) {
+      var botScript = document.createElement('script');
+      botScript.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      botScript.onload = function () {
+        botWidget = window.turnstile.render('#bot-check', { sitekey: TURNSTILE_SITE_KEY });
+      };
+      document.head.appendChild(botScript);
+    }
+
+    function showMessage(text, kind) {
+      formMessage.textContent = text;
+      formMessage.classList.remove('success', 'error');
+      formMessage.classList.add(kind);
+    }
+
+    // With a site key set, the server checks the visitor before saving. Without one, the direct route is used.
+    function sendFeedback(payload) {
+      if (!TURNSTILE_SITE_KEY) {
+        return supabaseClient.from('feedback').insert([payload]).then(function (result) {
+          if (result.error) throw result.error;
+        });
+      }
+      var token = window.turnstile && botWidget !== null ? window.turnstile.getResponse(botWidget) : '';
+      if (!token) return Promise.reject({ friendly: 'Please wait for the security check to finish, then send again.' });
+      return fetch(SUPABASE_URL + '/functions/v1/pmb-enquiry-gate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY },
+        body: JSON.stringify({ kind: 'feedback', token: token, website: feedbackForm.elements.website.value, payload: payload })
+      }).then(function (res) {
+        return res.json().then(function (out) {
+          window.turnstile.reset(botWidget);
+          if (!res.ok || !out.ok) throw { friendly: out.error };
+        });
+      });
+    }
+
     feedbackForm.addEventListener('submit', function (e) {
       e.preventDefault();
 
       var submitBtn = feedbackForm.querySelector('.btn-form-submit');
-      submitBtn.disabled = true;
-
       formMessage.textContent = '';
       formMessage.classList.remove('success', 'error');
+
+      // Hidden field that people never see; anything in it comes from a bot.
+      if (feedbackForm.elements.website.value) return;
 
       var ratingInput = feedbackForm.querySelector('input[name="rating"]:checked');
 
@@ -88,20 +129,29 @@ document.addEventListener('DOMContentLoaded', function () {
         star_rating: ratingInput ? Number(ratingInput.value) : null
       };
 
-      supabaseClient.from('feedback').insert([payload])
-        .then(function (result) {
-          if (result.error) {
-            throw result.error;
-          }
-          formMessage.textContent = 'Asante sana! Thank you for your feedback. We truly appreciate you taking the time to share your experience with us.';
-          formMessage.classList.add('success');
+      if (payload.name.length < 2 || payload.phone.replace(/\D/g, '').length < 9 || !payload.event_type || !payload.experience) {
+        showMessage('Please fill in your name, phone number, event type and experience.', 'error');
+        return;
+      }
+      if (/(https?:|www\.|@)/i.test(payload.name)) {
+        showMessage('Please enter your name without links or email addresses.', 'error');
+        return;
+      }
+      if (!payload.star_rating) {
+        showMessage('Please choose a star rating.', 'error');
+        return;
+      }
+
+      submitBtn.disabled = true;
+      sendFeedback(payload)
+        .then(function () {
+          showMessage('Asante sana! Thank you for your feedback. We truly appreciate you taking the time to share your experience with us.', 'success');
           feedbackForm.reset();
         })
-        .catch(function () {
-          formMessage.textContent = 'Something went wrong. Please try again or contact PMB directly on WhatsApp at ' + PMB_WHATSAPP_NUMBER + '.';
-          formMessage.classList.add('error');
+        .catch(function (err) {
+          showMessage((err && err.friendly) || 'Something went wrong. Please try again or contact PMB directly on WhatsApp at ' + PMB_WHATSAPP_NUMBER + '.', 'error');
         })
-        .finally(function () {
+        .then(function () {
           submitBtn.disabled = false;
         });
     });
