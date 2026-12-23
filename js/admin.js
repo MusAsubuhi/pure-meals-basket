@@ -19,7 +19,7 @@
   const ACCESS = {
     home: ['owner', 'manager', 'staff', 'cashier'], requests: ['owner', 'manager', 'staff'], orders: ['owner', 'manager', 'staff', 'cashier'],
     payments: ['owner', 'manager', 'staff', 'cashier'], catalogue: ['owner', 'manager'], zones: ['owner', 'manager'], settings: ['owner'], team: ['owner'],
-    kitchen: ['owner', 'manager', 'staff', 'cook'], deliveries: ['owner', 'manager', 'staff', 'driver']
+    kitchen: ['owner', 'manager', 'staff', 'cook'], deliveries: ['owner', 'manager', 'staff', 'driver'], desk: ['owner']
   };
   const roleHome = (r) => (r === 'cook' ? '/staff/kitchen' : r === 'driver' ? '/staff/deliveries' : '/staff');
   const ROLE_INFO = {
@@ -33,7 +33,7 @@
 
   function staffNav(active) {
     const l = (h, t, k) => (ACCESS[k].includes(me.role) ? `<a href="#/staff/${h}" class="${active === k ? 'on' : ''}">${t}</a>` : '');
-    return `${l('', 'Today', 'home')}${l('requests', 'Requests', 'requests')}${l('orders', 'Orders', 'orders')}${l('payments', 'Payments', 'payments')}${l('kitchen', 'Kitchen', 'kitchen')}${l('deliveries', 'Deliveries', 'deliveries')}${l('catalogue', 'Catalogue', 'catalogue')}${l('zones', 'Delivery prices', 'zones')}${l('settings', 'Settings', 'settings')}${l('team', 'Team', 'team')}${PMB.IS_TEAM ? '' : `<a href="${PMB.customerSite}">Customer site</a>`}<button class="link" data-act="logout">Sign out (${esc((ROLE_INFO[me.role] || [me.role])[0])})</button>`;
+    return `${l('', 'Today', 'home')}${l('desk', 'Follow-up', 'desk')}${l('requests', 'Requests', 'requests')}${l('orders', 'Orders', 'orders')}${l('payments', 'Payments', 'payments')}${l('kitchen', 'Kitchen', 'kitchen')}${l('deliveries', 'Deliveries', 'deliveries')}${l('catalogue', 'Catalogue', 'catalogue')}${l('zones', 'Delivery prices', 'zones')}${l('settings', 'Settings', 'settings')}${l('team', 'Team', 'team')}${PMB.IS_TEAM ? '' : `<a href="${PMB.customerSite}">Customer site</a>`}<button class="link" data-act="logout">Sign out (${esc((ROLE_INFO[me.role] || [me.role])[0])})</button>`;
   }
   function wireLogout() { state.actions.logout = async () => { await sb.auth.signOut(); me = null; go('/staff'); }; }
 
@@ -411,6 +411,84 @@
     state.submits.save = async (f, fd) => {
       await q(sb.from('settings').update({ business_name: fieldVal(fd, 'name'), deposit_percent: numOrNull(fieldVal(fd, 'dep')), quote_valid_days: numOrNull(fieldVal(fd, 'days')), recurring_discount_percent: numOrNull(fieldVal(fd, 'rdisc')), recurring_min_deliveries: numOrNull(fieldVal(fd, 'rmin')), contact_phone: fieldVal(fd, 'phone') || null, contact_email: fieldVal(fd, 'email') || null, payment_instructions: fieldVal(fd, 'instr') }).eq('id', 1));
       toast('Settings saved');
+    };
+  }));
+
+  // Follow-up desk: everyone who reached out, what happened and who is waiting. Owners (approvers) only.
+  const CHANNELS = { website: 'Website', app: 'Ordering app', whatsapp: 'WhatsApp', phone: 'Phone call', email: 'Email', in_person: 'In person' };
+  const MANUAL = ['whatsapp', 'phone', 'email', 'in_person'];
+  const KINDS = { received: 'They wrote or called', reply: 'We replied', call: 'Call', note: 'Note', system: 'Update' };
+  const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Nairobi' });
+  const dueToday = (e) => e.status !== 'DONE' && !!e.next_follow_up && e.next_follow_up <= today();
+  const late = (e) => e.status === 'WAITING_US' && Date.now() - new Date(e.waiting_since).getTime() > 86400000;
+  const deskBadges = (e) => {
+    const b = [];
+    if (e.status === 'DONE') b.push(['grey', 'Done']);
+    else {
+      if (e.status === 'WAITING_US') b.push(['gold', 'Waiting for us']);
+      if (e.status === 'WAITING_THEM') b.push(['blue', 'Waiting for them']);
+      if (dueToday(e)) b.push(['orange', 'Follow up today']);
+      if (late(e)) b.push(['red', 'Over 24 hours']);
+    }
+    return b.map(([t, x]) => `<span class="badge ${t}">${x}</span>`).join(' ');
+  };
+  const options = (keys, names, sel) => keys.map((k) => `<option value="${k}"${k === sel ? ' selected' : ''}>${esc(names[k])}</option>`).join('');
+  const STATUS = { WAITING_US: 'Waiting for us', WAITING_THEM: 'Waiting for them', DONE: 'Done' };
+  let deskFilter = 'act';
+
+  route(/^\/staff\/desk$/, () => guard('desk', async (nav) => {
+    const [rows, cfg] = await Promise.all([
+      q(sb.from('enquiries').select('*').order('updated_at', { ascending: false }).limit(500)),
+      q(sb.from('desk_settings').select('alerts_on').eq('id', 1).single())
+    ]);
+    const F = {
+      act: ['Needs action', (e) => e.status === 'WAITING_US' || dueToday(e)],
+      them: ['Waiting for them', (e) => e.status === 'WAITING_THEM'],
+      done: ['Done', (e) => e.status === 'DONE'],
+      all: ['Everyone', () => true]
+    };
+    const list = rows.filter(F[deskFilter][1]);
+    if (deskFilter === 'act') list.sort((a, b) => String(a.waiting_since || '9').localeCompare(String(b.waiting_since || '9')));
+    const overdue = rows.filter(late).length;
+    setPage(`<h1>Follow-up</h1>
+      <p class="muted">${rows.filter(F.act[1]).length} need action, ${overdue} waiting over 24 hours.</p>
+      <div class="chips">${Object.keys(F).map((k) => `<button class="chip ${k === deskFilter ? 'on' : ''}" data-act="filter" data-k="${k}">${F[k][0]} (${rows.filter(F[k][1]).length})</button>`).join('')}</div>
+      <section class="card">${list.length ? `<ul class="lines">${list.map((e) => `<li><div><strong>${esc(e.name)}</strong> ${deskBadges(e)}<div class="muted">${esc(e.phone || e.email || '')} &middot; first came by ${esc(CHANNELS[e.first_channel])} on ${fmtDate(e.created_at)}${e.next_follow_up ? ' &middot; follow up ' + fmtDate(e.next_follow_up) : ''}</div></div><div class="r"><a class="btn small" href="#/staff/desk/${e.id}">Open</a></div></li>`).join('')}</ul>` : '<p class="muted">Nobody here.</p>'}</section>
+      <section class="card"><h2>Add someone who reached out</h2><form data-submit="deskadd">
+        <div class="two"><label>Name<input name="name" required minlength="2" maxlength="120"></label><label>How they reached us<select name="channel">${options(MANUAL, CHANNELS, 'whatsapp')}</select></label></div>
+        <div class="two"><label>Phone<input name="phone" type="tel" maxlength="20"></label><label>Email (needed if no phone)<input name="email" type="email" maxlength="200"></label></div>
+        <label>What did they ask?<textarea name="detail" rows="3" maxlength="2000" required></textarea></label>
+        <label>Follow up on (optional)<input name="follow" type="date" min="${today()}"></label>
+        <button class="btn" type="submit">Add to the desk</button></form></section>
+      <section class="card"><h2>Email alerts to owners</h2><p class="muted">${cfg.alerts_on ? 'On: each new website or app enquiry, plus a summary at 7:00 am.' : 'Off: nothing is emailed. Turn on only after the email setup is finished.'}</p><button class="btn small ${cfg.alerts_on ? 'ghost' : ''}" data-act="alerts">${cfg.alerts_on ? 'Turn alerts off' : 'Turn alerts on'}</button></section>`, nav());
+    state.actions.filter = (b) => { deskFilter = b.dataset.k; PMB.render(); };
+    state.actions.alerts = async () => {
+      if (!cfg.alerts_on && !confirmBox('Start emailing enquiry alerts to the owners?')) return;
+      await rpc('desk_set_alerts', { p_on: !cfg.alerts_on }); toast('Saved'); PMB.render();
+    };
+    state.submits.deskadd = async (f, fd) => {
+      const id = await rpc('desk_add', { p_name: fieldVal(fd, 'name'), p_phone: fieldVal(fd, 'phone') || null, p_email: fieldVal(fd, 'email') || null, p_channel: fieldVal(fd, 'channel'), p_detail: fieldVal(fd, 'detail'), p_follow_up: fieldVal(fd, 'follow') || null });
+      toast('Added'); go('/staff/desk/' + id);
+    };
+  }));
+
+  route(/^\/staff\/desk\/([0-9a-f-]{36})$/i, ([id]) => guard('desk', async (nav) => {
+    const [e, history] = await Promise.all([
+      q(sb.from('enquiries').select('*').eq('id', id).single()),
+      q(sb.from('enquiry_events').select('*').eq('enquiry_id', id).order('at', { ascending: false }).order('id', { ascending: false }))
+    ]);
+    setPage(`<p><a href="#/staff/desk">&larr; Follow-up</a></p><h1>${esc(e.name)}</h1><p>${deskBadges(e)}</p>
+      <section class="card"><p>${e.phone ? `<a class="btn small" href="${waLink(e.phone, 'Hello ' + e.name.split(' ')[0] + ', this is Pure Meals Basket. ')}" target="_blank" rel="noopener">WhatsApp</a> <a class="btn small ghost" href="tel:${esc(e.phone)}">Call ${esc(e.phone)}</a> ` : ''}${e.email ? `<a class="btn small ghost" href="mailto:${esc(e.email)}">Email ${esc(e.email)}</a>` : ''}</p>
+        <p class="muted">Opening WhatsApp or email sends nothing by itself. Record what you said below.</p></section>
+      <section class="card"><h2>Record what happened</h2><form data-submit="desklog">
+        <div class="two"><label>What was it<select name="kind">${options(['reply', 'call', 'received', 'note'], KINDS, 'reply')}</select></label><label>By<select name="channel">${options(MANUAL, CHANNELS, 'whatsapp')}</select></label></div>
+        <label>Details<textarea name="detail" rows="3" maxlength="2000" required></textarea></label>
+        <div class="two"><label>Now it is<select name="status">${options(Object.keys(STATUS), STATUS, 'WAITING_THEM')}</select></label><label>Next follow-up date<input name="follow" type="date" value="${esc(e.next_follow_up || '')}"></label></div>
+        <button class="btn" type="submit">Save</button></form></section>
+      <section class="card"><h2>History</h2><ul class="lines">${history.map((h) => `<li><div><strong>${esc(KINDS[h.kind])}</strong>${h.channel ? ' <span class="muted">' + esc(CHANNELS[h.channel] || h.channel) + '</span>' : ''}<div>${esc(h.detail || '')}</div><div class="muted">${fmtDateTime(h.at)}</div></div>${h.request_id ? `<div class="r"><a class="btn small ghost" href="#/staff/requests/${h.request_id}">Request</a></div>` : ''}</li>`).join('')}</ul></section>`, nav());
+    state.submits.desklog = async (f, fd) => {
+      await rpc('desk_log', { p_id: id, p_kind: fieldVal(fd, 'kind'), p_channel: fieldVal(fd, 'channel'), p_detail: fieldVal(fd, 'detail'), p_status: fieldVal(fd, 'status'), p_follow_up: fieldVal(fd, 'follow') || null });
+      toast('Saved'); PMB.render();
     };
   }));
 

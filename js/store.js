@@ -57,6 +57,33 @@
   }
   PMB.publicNav = publicNav; PMB.cart = cart; PMB.saved = saved;
 
+  // Cloudflare Turnstile, loaded only on the request form and only when a site key is configured.
+  let botWidget = null, botScript = null;
+  function showBotCheck(box) {
+    botScript = botScript || new Promise((ok, no) => {
+      const s = document.createElement('script');
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      s.onload = ok; s.onerror = () => { botScript = null; no(); };
+      document.head.appendChild(s);
+    });
+    botScript.then(() => { if (box.isConnected) botWidget = window.turnstile.render(box, { sitekey: C.turnstileSiteKey }); })
+      .catch(() => { box.textContent = 'The security check did not load. Refresh the page, or order on WhatsApp.'; });
+  }
+  async function gate(kind, payload, honeypot) {
+    const token = window.turnstile && botWidget !== null ? window.turnstile.getResponse(botWidget) : '';
+    if (!token) throw new Error('Please wait for the security check to finish, then send again.');
+    let res, out = {};
+    try {
+      res = await fetch(C.url + '/functions/v1/pmb-enquiry-gate', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', apikey: C.key },
+        body: JSON.stringify({ kind, token, website: honeypot, payload })
+      });
+      out = await res.json();
+    } catch (e) { /* handled below */ }
+    if (!res || !res.ok || !out.ok) { window.turnstile.reset(botWidget); throw new Error(out.error || 'Could not send your request. Please try again or WhatsApp us.'); }
+    return out.result;
+  }
+
   route(/^\/?$/, async function () {
     setPage('<section class="skeleton"><div class="sk big"></div><div class="grid"><div class="sk"></div><div class="sk"></div><div class="sk"></div></div></section>', publicNav());
     let cached = null;
@@ -265,6 +292,7 @@
         <label>Anything else we should know?<textarea name="notes" rows="3" maxlength="2000"></textarea></label>
         <div class="hp" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
         <label class="radio"><input type="checkbox" name="consent" required> I agree that Pure Meals Basket may use these details to prepare my quotation and contact me about this request.</label>
+        <div class="botcheck"></div>
         <div class="row"><a class="btn ghost" href="#/">Add more items</a><button class="btn" type="submit">Send my request</button></div>
       </form></section>`, publicNav());
     const form = document.getElementById('reqform');
@@ -285,17 +313,20 @@
       } else f.textContent = '';
     });
     syncMethod(); syncRepeat();
+    if (C.turnstileSiteKey) showBotCheck(form.querySelector('.botcheck'));
     state.actions.rm = (b) => { const c = cart.get(); c.splice(Number(b.dataset.n), 1); cart.set(c); go('/request'); };
     state.submits.send = async (f, fd) => {
       const method = fieldVal(fd, 'method');
-      const res = await rpc('submit_request', {
+      const args = {
         p_customer: { name: fieldVal(fd, 'name'), phone: fieldVal(fd, 'phone'), email: fieldVal(fd, 'email') },
         p_items: items.map((i) => ({ type: i.type, id: i.id, quantity: i.quantity, options: i.options, notes: i.notes })),
         p_details: { fulfillment_method: method, delivery_zone_id: fieldVal(fd, 'zone'), delivery_type: fieldVal(fd, 'dtype'), delivery_address: fieldVal(fd, 'address'),
           event_date: fieldVal(fd, 'date'), event_time: fieldVal(fd, 'time'), location: fieldVal(fd, 'location'), notes: fieldVal(fd, 'notes'),
           recurrence_frequency: fd.get('repeat') ? fieldVal(fd, 'freq') : '', recurrence_count: fd.get('repeat') ? fieldVal(fd, 'count') : '' },
         p_honeypot: fieldVal(fd, 'website')
-      });
+      };
+      // With a Turnstile key set, the server checks the visitor before saving. Without one, the old route is used.
+      const res = C.turnstileSiteKey ? await gate('request', args, args.p_honeypot) : await rpc('submit_request', args);
       saved.add({ ref: res.reference, token: res.token, at: new Date().toISOString() });
       cart.clear();
       try { sessionStorage.setItem('pmb_new', res.token); } catch (e) { /* ignore */ }

@@ -6,5 +6,7 @@ window.PMB_CONFIG = {
   siteUrl: 'https://puremealsbasket.co.ke',
   appHost: 'app.puremealsbasket.co.ke',
   teamHost: 'team.puremealsbasket.co.ke',
-  splitTeam: true
+  splitTeam: true,
+  // Cloudflare Turnstile site key (public). Empty means the bot check is not switched on yet.
+  turnstileSiteKey: ''
 };
