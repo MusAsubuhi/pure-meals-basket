@@ -1328,3 +1328,5 @@ a.order-service-card{text-decoration:none;color:inherit;display:flex;flex-direct
 .page ul { list-style: disc; padding-left: 1.25rem; margin-bottom: 0.9rem; }
 .page a { color: var(--pmb-green); text-decoration: underline; text-underline-offset: 3px; }
 .page .page-home { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
+
+.footer-note { flex-basis: 100%; font-size: 0.85rem; }
