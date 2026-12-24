@@ -1,5 +1,5 @@
 (function () {
-  const { sb, esc, money, num, fmtDate, fmtDateTime, fmtTime, slugify, label, badge, rpc, q, toast, route, go, setPage, state, confirmBox, fieldVal, numOrNull, copyText, trackUrl, waLink } = PMB;
+  const { sb, esc, money, num, fmtDate, fmtDateTime, fmtTime, slugify, label, badge, rpc, q, toast, route, go, setPage, state, confirmBox, fieldVal, numOrNull, copyText, trackUrl, waLink, unitWord, priceLines } = PMB;
 
   let me = null; // { id, email, role }
   async function loadMe() {
@@ -147,7 +147,7 @@
         ${kids.length ? `<h3>Repeat deliveries</h3><ul class="lines">${kids.map((k) => { const ko = Array.isArray(k.orders) ? k.orders[0] : k.orders; return `<li><div>Delivery ${k.delivery_number} &middot; ${fmtDate(k.event_date)}</div><div class="r">${ko ? `<a href="#/staff/order/${ko.id}">${esc(ko.reference)}</a> ${badge(ko.status)}` : esc(k.reference)}</div></li>`; }).join('')}</ul>` : ''}
         ${r.notes ? `<p class="note"><strong>Customer notes:</strong> ${esc(r.notes)}</p>` : ''}
         <p><button class="btn small ghost" data-act="copylink">Copy customer link</button> <a class="btn small ghost" target="_blank" rel="noopener" href="${wa}">Send on WhatsApp</a></p>
-        <h3>Requested items</h3><ul class="lines">${items.map((i) => `<li><div><strong>${esc(i.name)}</strong> &times; ${num(i.quantity)}${i.unit ? ' ' + esc(i.unit) : ''}${i.notes ? `<div class="muted">${esc(i.notes)}</div>` : ''}<div class="muted">${(i.pricing_breakdown || []).map(esc).join(' &middot; ')}</div></div><div class="r">${i.subtotal != null ? money(i.subtotal) : 'Needs a price'} ${i.pricing_status === 'QUOTATION_REQUIRED' ? badge('DRAFT').replace('Draft', 'Quote') : ''}</div></li>`).join('')}</ul>
+        <h3>Requested items</h3><ul class="lines">${items.map((i) => `<li><div><strong>${esc(i.name)}</strong> &times; ${num(i.quantity)}${i.unit ? ' ' + esc(unitWord(i.unit, i.quantity)) : ''}${i.notes ? `<div class="muted">${esc(i.notes)}</div>` : ''}<div class="muted">${priceLines(i.pricing_breakdown).map(esc).join(' &middot; ')}</div></div><div class="r">${i.subtotal != null ? money(i.subtotal) : 'Needs a price'} ${i.pricing_status === 'QUOTATION_REQUIRED' ? badge('DRAFT').replace('Draft', 'Quote') : ''}</div></li>`).join('')}</ul>
         ${ord ? `<p><a class="btn" href="#/staff/order/${ord.id}">Open order ${esc(ord.reference)}</a></p>` : ''}
         ${canEditReq ? `<div class="row"><button class="btn small ghost" data-act="status" data-s="UNDER_REVIEW" ${r.status === 'UNDER_REVIEW' ? 'hidden' : ''}>Mark under review</button><button class="btn small ghost" data-act="status" data-s="NEEDS_INFORMATION">Ask the customer for information</button><button class="btn small ghost danger" data-act="status" data-s="DECLINED">Decline</button><button class="btn small ghost danger" data-act="status" data-s="CANCELLED">Cancel</button></div>` : ''}
         ${r.staff_message ? `<p class="muted">Last message to customer: ${esc(r.staff_message)}</p>` : ''}</section>

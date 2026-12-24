@@ -80,7 +80,7 @@
     for (const [re, h] of routes) {
       const m = path.match(re);
       if (m) {
-        try { await h(m.slice(1)); } catch (e) { setPage(`<section class="card"><h1>Something went wrong</h1><p>${esc(e.message)}</p><p><a class="btn" href="#/">Back to start</a></p></section>`); }
+        try { await h(m.slice(1)); } catch (e) { setPage(`<section class="card"><h1>Something went wrong</h1><p>${esc(e.message)}</p><p><a class="btn" href="#/">Back to start</a> <a class="btn ghost" href="https://wa.me/${C.whatsapp}" target="_blank" rel="noopener">Message us on WhatsApp</a></p></section>`); }
         window.scrollTo(0, 0);
         return;
       }
@@ -118,6 +118,15 @@
   });
   window.addEventListener('hashchange', render);
 
+  // "20 people", "2 cakes": the unit word that goes with a number.
+  const unitWord = (u, n) => (u === 'person' ? (Number(n) === 1 ? 'person' : 'people') : Number(n) === 1 ? u : u + 's');
+  // A zero "Fixed price" line says nothing to a customer: the price comes from the size chosen.
+  const priceLines = (list) => {
+    const zero = (t) => /^Fixed price 0(\.00)?$/.test(t);
+    const free = (list || []).some(zero); // then "Options +x" only repeats the price shown above it
+    return (list || []).filter((t) => !zero(t) && !(free && /^Options \+/.test(t)));
+  };
+
   function confirmBox(message) { return window.confirm(message); }
   function fieldVal(fd, k) { const v = fd.get(k); return v == null ? '' : String(v).trim(); }
   function numOrNull(v) { return v === '' || v == null ? null : Number(v); }
@@ -128,5 +137,5 @@
   const trackUrl = (token) => location.origin + '/#/r/' + token;
   const waLink = (phone, text) => 'https://wa.me/' + String(phone).replace(/\D/g, '').replace(/^0/, '254') + '?text=' + encodeURIComponent(text);
 
-  window.PMB = { IS_TEAM, customerSite, sb, esc, money, num, fmtDate, fmtDateTime, fmtTime, slugify, label, badge, rpc, q, toast, route, go, render, setPage, state, app, confirmBox, fieldVal, numOrNull, copyText, trackUrl, waLink, C };
+  window.PMB = { unitWord, priceLines, IS_TEAM, customerSite, sb, esc, money, num, fmtDate, fmtDateTime, fmtTime, slugify, label, badge, rpc, q, toast, route, go, render, setPage, state, app, confirmBox, fieldVal, numOrNull, copyText, trackUrl, waLink, C };
 })();

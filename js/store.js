@@ -1,5 +1,5 @@
 (function () {
-  const { sb, esc, money, num, fmtDate, fmtDateTime, fmtTime, label, badge, rpc, q, toast, route, go, setPage, state, fieldVal, numOrNull, copyText, trackUrl, waLink, C } = PMB;
+  const { sb, esc, money, num, fmtDate, fmtDateTime, fmtTime, label, badge, rpc, q, toast, route, go, setPage, state, fieldVal, numOrNull, copyText, trackUrl, waLink, unitWord, priceLines, C } = PMB;
 
   const cart = {
     get() { try { return JSON.parse(localStorage.getItem('pmb_cart') || '[]'); } catch (e) { return []; } },
@@ -53,7 +53,7 @@
 
   function publicNav() {
     const n = cart.get().length;
-    return `<a href="#/">Menu</a><a href="#/mine">Track my orders</a><a href="#/request" class="cartlink">🧺 Basket${n ? ` <span class="count">${n}</span>` : ''}</a>${PMB.user ? '<a href="#/account" class="quiet">My account</a>' : '<a href="#/account/signin" class="quiet">Sign in</a>'}`;
+    return `<a href="#/">Menu</a><a href="#/mine">Track my orders</a><a href="#/request" class="cartlink">🧺 Basket${n ? ` <span class="count">${n}</span>` : ''}</a>${!C.features.customerAccounts ? '' : PMB.user ? '<a href="#/account" class="quiet">My account</a>' : '<a href="#/account/signin" class="quiet">Sign in</a>'}`;
   }
   PMB.publicNav = publicNav; PMB.cart = cart; PMB.saved = saved;
 
@@ -112,11 +112,11 @@
     const liveCats = cats.filter((c) => byCat[c.id]);
     let active = 'all';
     let aud = null;
-    const disc = Number(cfg.recurring_discount_percent || 0);
+    const disc = C.features.regularOrders ? Number(cfg.recurring_discount_percent || 0) : 0;
     const visibleCats = () => (aud ? AUDIENCES.find((a) => a.key === aud).slugs.map((sl) => liveCats.find((c) => c.slug === sl)).filter(Boolean) : liveCats);
     const chipsHtml = () => `<button class="chip on" data-act="cat" data-cat="all">🍴 All</button>` + visibleCats().map((c) => `<button class="chip" data-act="cat" data-cat="${c.id}">${catIcon(c)} ${esc(c.name)}</button>`).join('');
     function card(i) {
-      const minTag = i.minimum_quantity && Number(i.minimum_quantity) > 1 ? `<span class="tag">Minimum ${num(i.minimum_quantity)} ${esc(i.unit || '')}${Number(i.minimum_quantity) > 1 && i.unit === 'person' ? '' : ''}</span>` : '';
+      const minTag = i.minimum_quantity && Number(i.minimum_quantity) > 1 ? `<span class="tag">Minimum ${num(i.minimum_quantity)} ${esc(unitWord(i.unit || 'unit', i.minimum_quantity))}</span>` : '';
       return `<article class="item">
         <button class="imgwrap" data-act="open" data-type="${i._type}" data-id="${i.id}" aria-label="Choose ${esc(i.name)}">
           ${i.image_url ? `<img src="${esc(i.image_url)}" alt="${esc(i.name)}" loading="lazy" width="640" height="482">` : '<span class="noimg">🍽️</span>'}
@@ -150,7 +150,7 @@
         <li><b>1</b><span>Pick your food</span></li>
         <li><b>2</b><span>Send your request</span></li>
         <li><b>3</b><span>Get a clear quotation</span></li>
-        <li><b>4</b><span>Pay the deposit, we deliver</span></li></ol></section>
+        <li><b>4</b><span>Pay the deposit. We deliver, or you collect cakes and juice</span></li></ol></section>
       <section class="auds" aria-label="Who are you feeding?"><h2>Who are you feeding?</h2><div class="audgrid">${AUDIENCES.map((a) => `<button class="aud" data-act="aud" data-aud="${a.key}"><span class="ai" aria-hidden="true">${a.icon}</span><b>${esc(a.name)}</b><small>${esc(a.line)}</small></button>`).join('')}</div>
         ${disc ? `<p class="regular">🔁 <b>Regular orders save ${disc}%.</b> Repeat any order weekly, every two weeks or monthly and take ${disc}% off the food on every delivery.</p>` : ''}</section>
       <div class="chipbar"><div class="chips" id="chips">${chipsHtml()}</div></div>
@@ -186,7 +186,7 @@
           <label class="pick"><input type="radio" name="opt_${o.id}" value="${v.id}" ${o.is_required && idx === 0 && (o.product_option_values || []).filter((x) => x.is_available).length === 1 ? 'checked' : ''}><span class="pk"><b>${esc(v.name)}</b>${Number(v.price_modifier) ? `<em>+${money(v.price_modifier)}${o.per_unit ? ' each' : ''}</em>` : ''}</span></label>`).join('')}
           ${o.is_required ? '' : `<label class="pick"><input type="radio" name="opt_${o.id}" value="" checked><span class="pk"><b>No thanks</b></span></label>`}
           </div></fieldset>`).join('')}
-        ${qtyBased ? `<div class="qtybox"><label for="qty">How many ${esc(it.unit ? it.unit + 's' : 'units')}?${minQ > 1 ? ` <span class="muted">Minimum ${num(minQ)}</span>` : ''}</label>
+        ${qtyBased ? `<div class="qtybox"><label for="qty">How many ${esc(unitWord(it.unit || 'unit', 2))}?${minQ > 1 ? ` <span class="muted">Minimum ${num(minQ)}</span>` : ''}</label>
           <div class="stepper"><button type="button" class="step" data-step="-1" aria-label="Fewer">&minus;</button>
           <input id="qty" type="number" name="qty" step="any" min="0" inputmode="numeric" value="${minQ}" required>
           <button type="button" class="step" data-step="1" aria-label="More">+</button></div>
@@ -223,7 +223,7 @@
         const none = p.pricing_status === 'QUOTATION_REQUIRED' && (p.subtotal == null || Number(p.subtotal) <= 0);
         box.innerHTML = none
           ? '<strong>PMB will quote this item.</strong> Add it to your request and we will price it for you.'
-          : `<span class="muted">Your price</span> <strong class="bigp">${money(p.subtotal)}</strong>${p.pricing_status === 'QUOTATION_REQUIRED' ? ' <span class="muted">(estimate, confirmed in your quotation)</span>' : ''}<br><span class="muted">${(p.breakdown || []).map(esc).join(' &middot; ')}</span>`;
+          : `<span class="muted">Your price</span> <strong class="bigp">${money(p.subtotal)}</strong>${p.pricing_status === 'QUOTATION_REQUIRED' ? ' <span class="muted">(estimate, confirmed in your quotation)</span>' : ''}<br><span class="muted">${priceLines(p.breakdown).map(esc).join(' &middot; ')}</span>`;
         btn.textContent = none ? 'Add to my basket' : 'Add to my basket · ' + money(p.subtotal);
       } catch (e) { last = null; box.className = 'preview warn'; box.textContent = e.message; btn.textContent = 'Add to my basket'; }
     }
@@ -255,12 +255,12 @@
     const known = items.reduce((s, i) => s + (i.subtotal ? Number(i.subtotal) : 0), 0);
     const hasQuote = items.some((i) => i.status === 'QUOTATION_REQUIRED');
     const canCollect = items.every((i) => i.collect !== false);
-    const disc = Number(settings.recurring_discount_percent || 0);
+    const disc = C.features.regularOrders ? Number(settings.recurring_discount_percent || 0) : 0;
     const minRep = Number(settings.recurring_min_deliveries || 4);
     const today = new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10);
     setPage(`
       <section class="card"><h1>Your basket</h1>
-        <ul class="lines">${items.map((i, n) => `<li><div><strong>${esc(i.name)}</strong> ${i.unit ? '&times; ' + num(i.quantity) + ' ' + esc(i.unit) : (i.quantity > 1 ? '&times; ' + num(i.quantity) : '')}
+        <ul class="lines">${items.map((i, n) => `<li><div><strong>${esc(i.name)}</strong> ${i.unit ? '&times; ' + num(i.quantity) + ' ' + esc(unitWord(i.unit, i.quantity)) : (i.quantity > 1 ? '&times; ' + num(i.quantity) : '')}
           <div class="muted">${(i.option_names || []).map(esc).join(', ')}${i.notes ? ' &middot; ' + esc(i.notes) : ''}</div></div>
           <div class="r">${i.subtotal != null ? money(i.subtotal) : 'To be quoted'}${i.status === 'QUOTATION_REQUIRED' && i.subtotal != null ? ' <span class="muted">(estimate)</span>' : ''}
           <button class="link" data-act="rm" data-n="${n}">Remove</button></div></li>`).join('')}</ul>
@@ -291,7 +291,7 @@
         <label>Event or venue (optional)<input name="location" maxlength="300" placeholder="e.g. Church hall, Nyali"></label>
         <label>Anything else we should know?<textarea name="notes" rows="3" maxlength="2000"></textarea></label>
         <div class="hp" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
-        <label class="radio"><input type="checkbox" name="consent" required> I agree that Pure Meals Basket may use these details to prepare my quotation and contact me about this request.</label>
+        <label class="radio"><input type="checkbox" name="consent" required><span>I agree that Pure Meals Basket may use these details to prepare my quotation and contact me about this request. <a href="${esc(C.siteUrl)}/privacy.html" target="_blank" rel="noopener">How we handle your details</a></span></label>
         <div class="botcheck"></div>
         <div class="row"><a class="btn ghost" href="#/">Add more items</a><button class="btn" type="submit">Send my request</button></div>
       </form></section>`, publicNav());
@@ -337,7 +337,7 @@
   route(/^\/mine$/, async function () {
     const l = saved.get();
     setPage(`<section class="card"><h1>Track my orders</h1>${l.length ? `<ul class="lines">${l.map((r) => `<li><div><strong>${esc(r.ref)}</strong><div class="muted">${fmtDate(r.at)}</div></div><div class="r"><a class="btn small" href="#/r/${esc(r.token)}">Open</a></div></li>`).join('')}</ul>
-      <p class="muted">These links are saved in this browser only. If you use another phone, open the link we sent you.</p>` : '<p>No requests saved on this device yet.</p><p><a class="btn" href="#/">See the menu</a></p>'}</section>`, publicNav());
+      <p class="muted">These links are saved in this browser only. If you use another phone, open the link we sent you, or <a href="https://wa.me/${C.whatsapp}" target="_blank" rel="noopener">ask us on WhatsApp</a>.</p>` : '<p>No requests saved on this device yet. If you sent one from another phone, open the link you saved, or ask us on WhatsApp.</p><p><a class="btn" href="#/">See the menu</a> <a class="btn ghost" href="https://wa.me/${C.whatsapp}" target="_blank" rel="noopener">Ask on WhatsApp</a></p>'}</section>`, publicNav());
   });
 
   route(/^\/r\/([0-9a-f-]{36})$/i, async function ([token]) {
@@ -347,11 +347,11 @@
     const quo = r.quotation, ord = r.order;
     const wa = waLink(C.whatsapp, 'Hello Pure Meals Basket, about ' + r.reference);
     let body = '';
-    if (fresh) body += `<section class="card good"><h2>Thank you, ${esc(r.customer_name.split(' ')[0])}!</h2><p>We received your request <strong>${esc(r.reference)}</strong>. We will review it and send you a quotation on this page. <strong>Please save this page</strong>; it is the link to your request.</p>
+    if (fresh) body += `<section class="card good"><h2>Thank you, ${esc(r.customer_name.split(' ')[0])}!</h2><p>We received your request <strong>${esc(r.reference)}</strong>. We will review it and send you a quotation on this page. Our hours are ${esc(C.hours)}. <strong>Please save this page</strong>; it is the link to your request.</p>
       <p><button class="btn small" data-act="copy">Copy my link</button> <a class="btn small ghost" href="${wa}" target="_blank" rel="noopener">Message us on WhatsApp</a></p></section>`;
     body += `<section class="card"><div class="head"><h1>${esc(r.reference)}</h1>${badge(r.status)}</div>
       ${r.staff_message ? `<p class="note"><strong>Message from PMB:</strong> ${esc(r.staff_message)}</p>` : ''}
-      <ul class="lines">${r.items.map((i) => `<li><div><strong>${esc(i.name)}</strong> &times; ${num(i.quantity)}${i.unit ? ' ' + esc(i.unit) : ''}${i.notes ? `<div class="muted">${esc(i.notes)}</div>` : ''}</div><div class="r">${i.subtotal != null ? money(i.subtotal) : 'To be quoted'}</div></li>`).join('')}</ul>
+      <ul class="lines">${r.items.map((i) => `<li><div><strong>${esc(i.name)}</strong> &times; ${num(i.quantity)}${i.unit ? ' ' + esc(unitWord(i.unit, i.quantity)) : ''}${i.notes ? `<div class="muted">${esc(i.notes)}</div>` : ''}</div><div class="r">${i.subtotal != null ? money(i.subtotal) : 'To be quoted'}</div></li>`).join('')}</ul>
       <p class="muted">${label(r.fulfillment_method)}${r.delivery_address ? ' &middot; ' + esc(r.delivery_address) : ''}${r.event_date ? ' &middot; ' + fmtDate(r.event_date) + (r.event_time ? ' ' + fmtTime(r.event_time) : '') : ''}${r.location ? ' &middot; ' + esc(r.location) : ''}</p></section>`;
     if (r.recurrence) body = body.replace(/<\/section>$/, `<p class="note">🔁 <b>Regular order:</b> ${r.recurrence.count} deliveries, ${r.recurrence.frequency === 'WEEKLY' ? 'every week' : r.recurrence.frequency === 'FORTNIGHTLY' ? 'every 2 weeks' : 'every month'}, with ${esc(r.recurrence.discount_percent)}% off the food on every delivery. The quotation below is for one delivery.</p></section>`);
     if (quo && !ord) {
@@ -373,7 +373,7 @@
         ${ord.payments.length ? `<h3>Payments</h3><ul class="lines">${ord.payments.map((p) => `<li><div>${esc(p.reference)} &middot; ${esc(label(p.method))}<div class="muted">${fmtDate(p.paid_at)}</div></div><div class="r">${money(p.amount)} ${badge(p.status)}${p.status === 'SUCCESS' ? `<div><a href="#/receipt/${esc(token)}/${esc(p.id)}">Receipt</a></div>` : ''}</div></li>`).join('')}</ul>` : ''}</section>`;
     }
     if (PMB.user) { rpc('claim_customer_account', { p_tokens: [token] }).catch(() => {}); }
-    else body += `<section class="card"><h3>Keep all your orders and receipts in one place</h3><p class="muted">Create a free account with your email and you will see every order and every receipt in one place, and you can order again in one tap.</p><p><a class="btn small" href="#/account/signup?r=${esc(token)}&e=${encodeURIComponent(r.customer_email || '')}">Create my account</a> <a class="btn small ghost" href="#/account/signin?r=${esc(token)}">I already have an account</a></p></section>`;
+    else if (C.features.customerAccounts) body += `<section class="card"><h3>Keep all your orders and receipts in one place</h3><p class="muted">Create a free account with your email and you will see every order and every receipt in one place, and you can order again in one tap.</p><p><a class="btn small" href="#/account/signup?r=${esc(token)}&e=${encodeURIComponent(r.customer_email || '')}">Create my account</a> <a class="btn small ghost" href="#/account/signin?r=${esc(token)}">I already have an account</a></p></section>`;
     body += `<p class="center"><button class="btn small ghost" data-act="reload">Refresh</button> <a class="btn small ghost" href="${wa}" target="_blank" rel="noopener">Message us on WhatsApp</a></p>`;
     setPage(body, publicNav());
     state.actions.copy = () => copyText(trackUrl(token));

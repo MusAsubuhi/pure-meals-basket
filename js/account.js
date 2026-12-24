@@ -28,6 +28,7 @@
   const nav = () => PMB.publicNav();
 
   route(/^\/account\/signup(\?.*)?$/, async function ([qs]) {
+    if (!PMB.C.features.customerAccounts) { go('/'); return; }
     if (PMB.user) { go('/account'); return; }
     const p = parseQ(qs); const r = uuid.test(p.get('r') || '') ? p.get('r') : '';
     setPage(`<section class="card narrow"><h1>Create your account</h1>
@@ -47,6 +48,7 @@
   });
 
   route(/^\/account\/signin(\?.*)?$/, async function ([qs]) {
+    if (!PMB.C.features.customerAccounts) { go('/'); return; }
     if (PMB.user) { go('/account'); return; }
     const p = parseQ(qs); const r = uuid.test(p.get('r') || '') ? p.get('r') : '';
     setPage(`<section class="card narrow"><h1>Sign in</h1>
