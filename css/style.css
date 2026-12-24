@@ -1151,10 +1151,6 @@ section[id] {
     padding-top: 9.5rem;
   }
 
-  .navbar-nav {
-    display: flex;
-  }
-
   .about-grid {
     grid-template-columns: 1fr 1fr;
   }
@@ -1209,8 +1205,8 @@ section[id] {
   }
 }
 
-/* Mobile navigation (below tablet breakpoint) */
-@media (max-width: 767px) {
+/* Menu button until the full row of links fits */
+@media (max-width: 1099px) {
   .navbar-toggle {
     display: flex;
   }
@@ -1243,7 +1239,9 @@ section[id] {
     margin: 1rem 1.25rem;
     width: calc(100% - 2.5rem);
   }
+}
 
+@media (max-width: 767px) {
   .hero-trust {
     flex-direction: column;
     align-items: center;
