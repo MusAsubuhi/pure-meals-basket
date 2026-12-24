@@ -68,6 +68,12 @@
       "logo": "https://www.puremealsbasket.co.ke/images/logo.png",
       "telephone": "+254737953292",
       "email": "hello@puremealsbasket.co.ke",
+      "openingHoursSpecification": {
+        "@type": "OpeningHoursSpecification",
+        "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+        "opens": "08:00",
+        "closes": "17:00"
+      },
       "parentOrganization": {
         "@id": "https://www.puremealsbasket.co.ke/#org"
       },
@@ -214,6 +220,22 @@
             "@type": "Answer",
             "text": "Yes. After you send a request you get a private tracking link. You can also create an account to keep all your orders and receipts in one place and order again in a few taps."
           }
+        },
+        {
+          "@type": "Question",
+          "name": "When are you open?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "We are open Monday to Saturday, 8am to 5pm. You can send a request online at any time and we will answer it during opening hours."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is your food halal certified?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Pure Meals Basket is not halal certified. The online menu marks dishes that contain pork or fish. Please tell us about any allergy in the notes when you order."
+          }
         }
       ]
     }
@@ -239,7 +261,7 @@
   <header class="navbar" id="navbar">
     <div class="navbar-inner container">
       <a href="#top" class="navbar-logo">
-        <img src="images/logo.png" alt="Pure Meals Basket logo" width="48" height="48" loading="lazy">
+        <img src="images/logo.png" alt="" width="48" height="48">
         <span class="navbar-logo-text">Pure Meals Basket</span>
       </a>
 
@@ -290,7 +312,7 @@
        ============================================ -->
   <section class="about" id="about">
     <div class="container about-grid">
-      <img class="about-image media-photo" src="images/why-pmb.webp" alt="Pure Meals Basket team at work" loading="lazy">
+      <img class="about-image media-photo" src="images/why-pmb.webp" alt="Food being served onto a plate at a buffet" loading="lazy">
       <div class="about-content">
         <h2>Rooted in Mombasa. Passionate About Food.</h2>
         <p>Pure Meals Basket was born from a shared passion for food that brings people together. With more than 5 years of combined catering experience in Mombasa, our team knows what it takes to deliver a meal experience that your guests will remember.</p>
@@ -433,7 +455,7 @@
           <li><span class="coverage-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16h18"/><circle cx="12" cy="12" r="4"/><path d="M12 5v1.6M6.5 8l1.1 1.1M17.5 8l-1.1 1.1"/></svg></span> <span><strong>Mombasa Island and North Coast</strong> — across the ferry, through Nyali</span></li>
         </ul>
 
-        <p class="coverage-note">Not sure if we cover your area? Send us a WhatsApp message and we will confirm within the hour.</p>
+        <p class="coverage-note">Not sure if we cover your area? Send us a WhatsApp message and we will confirm.</p>
         <a href="https://wa.me/254737953292?text=Hi%20PMB%2C%20I%27d%20like%20to%20book%20a%20free%20consultation" class="btn btn-outline-gold" target="_blank" rel="noopener">Message Us on WhatsApp</a>
       </div>
       <img class="coverage-image media-photo" src="images/map-mombasa.webp" alt="Map of Mombasa coverage area" loading="lazy">
@@ -444,35 +466,11 @@
   <!-- ============================================
        SECTION 7: TESTIMONIALS
        ============================================ -->
-  <section class="testimonials" id="testimonials">
+  <section class="testimonials" id="testimonials" hidden>
     <div class="container">
       <h2 class="section-heading">What Our Clients Say</h2>
-
-      <div class="testimonials-grid">
-        <article class="testimonial-card">
-          <span class="testimonial-quote" aria-hidden="true">&ldquo;</span>
-          <p class="testimonial-text">Testimonial coming soon. We are just getting started and we would love for you to be one of our first stories.</p>
-          <p class="testimonial-name">— Client Name, Event Type</p>
-          <p class="testimonial-stars" aria-label="5 out of 5 stars">★★★★★</p>
-        </article>
-
-        <article class="testimonial-card">
-          <span class="testimonial-quote" aria-hidden="true">&ldquo;</span>
-          <p class="testimonial-text">Testimonial coming soon. We are just getting started and we would love for you to be one of our first stories.</p>
-          <p class="testimonial-name">— Client Name, Event Type</p>
-          <p class="testimonial-stars" aria-label="5 out of 5 stars">★★★★★</p>
-        </article>
-
-        <article class="testimonial-card">
-          <span class="testimonial-quote" aria-hidden="true">&ldquo;</span>
-          <p class="testimonial-text">Testimonial coming soon. We are just getting started and we would love for you to be one of our first stories.</p>
-          <p class="testimonial-name">— Client Name, Event Type</p>
-          <p class="testimonial-stars" aria-label="5 out of 5 stars">★★★★★</p>
-        </article>
-      </div>
+      <div class="testimonials-grid" id="testimonials-grid"></div>
     </div>
-    <!-- PHASE 2: Replace placeholders with real client testimonials -->
-    <!-- PHASE 2: Add Google Reviews integration -->
   </section>
 
   <!-- ============================================
@@ -503,6 +501,28 @@
   </section>
 
   <!-- ============================================
+       ORGANISATIONS, PARTNERS AND VISITORS
+       ============================================ -->
+  <section class="paths" id="partners">
+    <div class="container paths-grid">
+      <div>
+        <h2 class="section-heading section-heading-left">Organisations, partners and visitors</h2>
+        <p>Find the quickest way to reach us. We are open Monday to Saturday, 8am to 5pm.</p>
+      </div>
+      <dl class="paths-list">
+        <div><dt>Churches, schools, offices and event organisers</dt>
+          <dd>Send your date and numbers and we reply with a quotation. <a href="https://app.puremealsbasket.co.ke/#/" target="_blank" rel="noopener">Start a request</a></dd></div>
+        <div><dt>Suppliers and partners</dt>
+          <dd>Tell us what you supply or what you have in mind. <a href="mailto:hello@puremealsbasket.co.ke?subject=Supplier%20or%20partner%20enquiry">Email our team</a></dd></div>
+        <div><dt>Working with us</dt>
+          <dd>Send a short note about yourself and the work you do. <a href="mailto:hello@puremealsbasket.co.ke?subject=Working%20with%20Pure%20Meals%20Basket">Email a note</a></dd></div>
+        <div><dt>Anyone else</dt>
+          <dd>Questions, press and neighbourly hellos are welcome. <a href="https://wa.me/254737953292?text=Hello%20Pure%20Meals%20Basket%2C%20I%20have%20a%20question." target="_blank" rel="noopener">Message us on WhatsApp</a></dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <!-- ============================================
        FAQ (visible answers match the FAQ structured data)
        ============================================ -->
   <section class="faq" id="faq">
@@ -515,6 +535,8 @@
         <details class="faq-item"><summary>Can I collect my order instead of having it delivered?</summary><p>Cakes and fresh juice can be collected. Catering is always delivered by our own team. Delivery fees are shown when you order.</p></details>
         <details class="faq-item"><summary>What kinds of events do you cater for?</summary><p>We serve churches, schools, offices and teams, families and friends, weddings and other celebrations across Mombasa.</p></details>
         <details class="faq-item"><summary>Can I track my order and get a receipt?</summary><p>Yes. After you send a request you get a private tracking link. You can also create an account to keep all your orders and receipts in one place and order again in a few taps.</p></details>
+        <details class="faq-item"><summary>When are you open?</summary><p>We are open Monday to Saturday, 8am to 5pm. You can send a request online at any time and we will answer it during opening hours.</p></details>
+        <details class="faq-item"><summary>Is your food halal certified?</summary><p>No. Pure Meals Basket is not halal certified. The online menu marks dishes that contain pork or fish. Please tell us about any allergy in the notes when you order.</p></details>
       </div>
     </div>
   </section>
@@ -577,6 +599,7 @@
           <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
         </div>
         <div id="bot-check"></div>
+        <p class="form-privacy">We use these details to follow up on your feedback. <a href="privacy.html">How we handle your details</a>.</p>
 
         <button type="submit" class="btn btn-gold btn-form-submit">Send Feedback</button>
 
@@ -603,7 +626,9 @@
           <a href="#services">Services</a>
           <a href="#who-we-serve">Who We Serve</a>
           <a href="#coverage">Coverage</a>
+          <a href="#partners">Partners and visitors</a>
           <a href="#feedback">Feedback</a>
+          <a href="privacy.html">Your details and privacy</a>
           <a href="https://app.puremealsbasket.co.ke/#/" target="_blank" rel="noopener">Order Online</a>
           <a href="https://app.puremealsbasket.co.ke/#/mine" target="_blank" rel="noopener">Track My Orders</a>
         </nav>
@@ -614,9 +639,10 @@
         <p><span class="footer-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a8 8 0 0 0-6.9 12l-1 4 4-1A8 8 0 1 0 12 3Z"/><path d="M8.5 9.5c.5 3 2 4.5 5 5l1-1.3-1.7-1"/></svg></span> WhatsApp: <a href="https://wa.me/254737953292?text=Hi%20PMB%2C%20I%27d%20like%20to%20book%20a%20consultation" target="_blank" rel="noopener">+254 737 953 292</a></p>
         <p><span class="footer-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></span> <a href="mailto:hello@puremealsbasket.co.ke">hello@puremealsbasket.co.ke</a></p>
         <p><span class="footer-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.5 7-11.5A7 7 0 0 0 5 9.5C5 14.5 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.3"/></svg></span> Mombasa, Kenya</p>
+        <p>Open Monday to Saturday, 8am to 5pm</p>
+        <p id="footer-social" hidden><a id="footer-instagram" target="_blank" rel="noopener">Instagram</a></p>
       </div>
     </div>
-    <!-- PHASE 2: Add Instagram, Facebook, TikTok social icons -->
 
     <div class="footer-bottom">
       <div class="container footer-bottom-inner">
@@ -632,6 +658,7 @@
   </a>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+  <script src="js/settings.js"></script>
   <script src="js/main.js" defer></script>
 </body>
 </html>

@@ -22,9 +22,31 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_
 const PMB_WHATSAPP_NUMBER = '+254737953292';
 
 // Cloudflare Turnstile site key (public). Empty means the bot check is not switched on yet.
-const TURNSTILE_SITE_KEY = '';
+const SITE = window.PMB_SITE || {};
+const TURNSTILE_SITE_KEY = SITE.turnstileSiteKey || '';
 
 document.addEventListener('DOMContentLoaded', function () {
+
+  /* ---------- Features switched on in js/settings.js ---------- */
+  if (SITE.instagramUrl) {
+    document.getElementById('footer-instagram').href = SITE.instagramUrl;
+    document.getElementById('footer-social').hidden = false;
+  }
+  if (SITE.testimonials && SITE.testimonials.length) {
+    var grid = document.getElementById('testimonials-grid');
+    SITE.testimonials.forEach(function (t) {
+      var card = document.createElement('article');
+      card.className = 'testimonial-card';
+      [['testimonial-text', t.text], ['testimonial-name', t.name]].forEach(function (part) {
+        var p = document.createElement('p');
+        p.className = part[0];
+        p.textContent = part[1];
+        card.appendChild(p);
+      });
+      grid.appendChild(card);
+    });
+    document.getElementById('testimonials').hidden = false;
+  }
 
   /* ---------- 1. Mobile navbar hamburger toggle ---------- */
   var navToggle = document.getElementById('navbar-toggle');
@@ -182,6 +204,3 @@ document.addEventListener('DOMContentLoaded', function () {
 
 });
 
-/* PHASE 2: Add scroll animation for section entry */
-/* PHASE 2: WhatsApp chat widget */
-/* PHASE 3: Franchise inquiry modal triggered by footer link */
