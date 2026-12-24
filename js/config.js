@@ -14,5 +14,5 @@ window.PMB_CONFIG = {
   teamHost: 'team.puremealsbasket.co.ke',
   splitTeam: true,
   // Cloudflare Turnstile site key (public). Empty means the bot check is not switched on yet.
-  turnstileSiteKey: ''
+  turnstileSiteKey: '0x4AAAAAAG_s8a-NU8T1UqWy'
 };
