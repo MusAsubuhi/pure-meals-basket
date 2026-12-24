@@ -8,6 +8,12 @@
    (Ordering now happens in the app at app.puremealsbasket.co.ke)
    ============================================ */
 
+/* Footer copyright year: always show the current year */
+(function () {
+  var years = document.querySelectorAll('[data-copyright-year]');
+  for (var i = 0; i < years.length; i++) years[i].textContent = new Date().getFullYear();
+})();
+
 const SUPABASE_URL = 'https://pwzdbuzwblgflpadbfxv.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB3emRidXp3YmxnZmxwYWRiZnh2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUyMDE5ODgsImV4cCI6MjEwMDc3Nzk4OH0.HahdEv-TnS72wSmPCbFPCEDU47j_tqHaQI6gRsrcN14';
 
