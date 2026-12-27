@@ -19,12 +19,12 @@
   const ACCESS = {
     home: ['owner', 'manager', 'staff', 'cashier'], requests: ['owner', 'manager', 'staff'], orders: ['owner', 'manager', 'staff', 'cashier'],
     payments: ['owner', 'manager', 'staff', 'cashier'], catalogue: ['owner', 'manager'], zones: ['owner', 'manager'], settings: ['owner'], team: ['owner'],
-    kitchen: ['owner', 'manager', 'staff', 'cook'], deliveries: ['owner', 'manager', 'staff', 'driver'], desk: ['owner']
+    kitchen: ['owner', 'manager', 'staff', 'cook'], deliveries: ['owner', 'manager', 'staff', 'driver'], desk: ['owner', 'manager']
   };
   const roleHome = (r) => (r === 'cook' ? '/staff/kitchen' : r === 'driver' ? '/staff/deliveries' : '/staff');
   const ROLE_INFO = {
     owner: ['Super admin', 'Everything, including settings, the team and reversing payments.'],
-    manager: ['Manager', 'Requests, quotations, orders, payments, catalogue and delivery prices, plus the kitchen and deliveries boards.'],
+    manager: ['Manager', 'Follow-up desk, requests, quotations, orders, payments, catalogue and delivery prices, plus the kitchen and deliveries boards.'],
     staff: ['Front desk', 'Handles requests, quotations and orders, assigns drivers and records payments. A manager confirms the money.'],
     cashier: ['Cashier', 'Sees orders and payments only. Records, confirms and rejects payments.'],
     cook: ['Cook', 'Sees only the Kitchen board: what to prepare and for when. No prices, phone numbers or addresses.'],
@@ -414,7 +414,7 @@
     };
   }));
 
-  // Follow-up desk: everyone who reached out, what happened and who is waiting. Owners (approvers) only.
+  // Follow-up desk: everyone who reached out, what happened and who is waiting. Owners and managers; email alerts are the owners'.
   const CHANNELS = { website: 'Website', app: 'Ordering app', whatsapp: 'WhatsApp', phone: 'Phone call', email: 'Email', in_person: 'In person' };
   const MANUAL = ['whatsapp', 'phone', 'email', 'in_person'];
   const KINDS = { received: 'They wrote or called', reply: 'We replied', call: 'Call', note: 'Note', system: 'Update' };
@@ -439,7 +439,7 @@
   route(/^\/staff\/desk$/, () => guard('desk', async (nav) => {
     const [rows, cfg] = await Promise.all([
       q(sb.from('enquiries').select('*').order('updated_at', { ascending: false }).limit(500)),
-      q(sb.from('desk_settings').select('alerts_on').eq('id', 1).single())
+      isOwner() ? q(sb.from('desk_settings').select('alerts_on').eq('id', 1).single()) : null
     ]);
     const F = {
       act: ['Needs action', (e) => e.status === 'WAITING_US' || dueToday(e)],
@@ -460,7 +460,7 @@
         <label>What did they ask?<textarea name="detail" rows="3" maxlength="2000" required></textarea></label>
         <label>Follow up on (optional)<input name="follow" type="date" min="${today()}"></label>
         <button class="btn" type="submit">Add to the desk</button></form></section>
-      <section class="card"><h2>Email alerts to owners</h2><p class="muted">${cfg.alerts_on ? 'On: each new website or app enquiry, plus a summary at 7:00 am.' : 'Off: nothing is emailed. Turn on only after the email setup is finished.'}</p><button class="btn small ${cfg.alerts_on ? 'ghost' : ''}" data-act="alerts">${cfg.alerts_on ? 'Turn alerts off' : 'Turn alerts on'}</button></section>`, nav());
+      ${cfg ? `<section class="card"><h2>Email alerts to owners</h2><p class="muted">${cfg.alerts_on ? 'On: each new website or app enquiry, plus a summary at 7:00 am.' : 'Off: nothing is emailed. Turn on only after the email setup is finished.'}</p><button class="btn small ${cfg.alerts_on ? 'ghost' : ''}" data-act="alerts">${cfg.alerts_on ? 'Turn alerts off' : 'Turn alerts on'}</button></section>` : ''}`, nav());
     state.actions.filter = (b) => { deskFilter = b.dataset.k; PMB.render(); };
     state.actions.alerts = async () => {
       if (!cfg.alerts_on && !confirmBox('Start emailing enquiry alerts to the owners?')) return;
