@@ -127,3 +127,16 @@ fieldset.repeat legend{font-weight:700;color:var(--gold-d)}
 .acct-order .acts{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem}
 .receipt{max-width:560px;margin-left:auto;margin-right:auto}
 @media print{body{background:#fff}.receipt{box-shadow:none;border:0}#nav,#cartbar,.skip{display:none}}
+
+/* M-Pesa payment reporting */
+.paybar{position:relative;display:flex;height:18px;border-radius:10px;overflow:hidden;background:var(--cream-d);margin:12px 0 4px}
+.paybar i{display:block;height:100%}.paybar .got{background:var(--green)}
+.paybar .wait{background:repeating-linear-gradient(45deg,var(--gold) 0 6px,var(--gold-l) 6px 12px)}
+.paybar b{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:var(--brown)}
+.paykey{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.88rem;color:var(--muted)}
+.paynum{font-size:1.1rem;font-weight:700}
+details.paid summary{list-style:none;display:inline-block;cursor:pointer}details.paid summary::-webkit-details-marker{display:none}
+details.paid form{margin-top:12px}
+li.report{display:block}li.report.late{border-left:4px solid var(--red);padding-left:10px}
+li.report .row{align-items:flex-end}
+.lines li.acct-order{display:block}

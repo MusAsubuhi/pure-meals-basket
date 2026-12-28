@@ -369,7 +369,9 @@
       body += `<section class="card"><div class="head"><h2>Order ${esc(ord.reference)}</h2>${badge(ord.status)}</div>
         ${ord.status === 'CANCELLED' ? '' : `<ol class="steps">${steps.map((s, n) => `<li class="${idx >= n ? 'done' : ''}">${esc(label(s))}</li>`).join('')}</ol>`}
         <dl class="sums"><dt>Total</dt><dd>${money(ord.total)}</dd><dt>Deposit required</dt><dd>${money(ord.payment_required)}</dd><dt>Paid so far</dt><dd>${money(ord.amount_paid)}</dd><dt class="big">Balance</dt><dd class="big">${money(ord.balance_due)}</dd></dl>
-        ${ord.status === 'PENDING_PAYMENT' ? `<div class="note"><h3>How to pay your deposit</h3><p class="pre">${esc(ord.payment_instructions)}</p><p>Use this reference when you pay: <strong>${esc(ord.reference)}</strong></p><p class="muted">We confirm your payment by hand, so it can take a little while to show here.</p></div>` : ''}
+        ${ord.status === 'CANCELLED' ? '' : PMB.pay.bar(ord.total, ord.amount_paid, Math.min(PMB.pay.waitingSum(ord.reports), Number(ord.balance_due)), ord.payment_required)}
+        ${['CANCELLED', 'COMPLETED'].includes(ord.status) ? '' : Number(ord.balance_due) > 0 ? PMB.pay.box(ord.payment_instructions, [{ id: null, reference: ord.reference, balance: ord.balance_due }]) : '<p class="note"><strong>Your order is fully paid.</strong> Thank you.</p>'}
+        ${PMB.pay.reports(ord.reports)}
         ${ord.payments.length ? `<h3>Payments</h3><ul class="lines">${ord.payments.map((p) => `<li><div>${esc(p.reference)} &middot; ${esc(label(p.method))}<div class="muted">${fmtDate(p.paid_at)}</div></div><div class="r">${money(p.amount)} ${badge(p.status)}${p.status === 'SUCCESS' ? `<div><a href="#/receipt/${esc(token)}/${esc(p.id)}">Receipt</a></div>` : ''}</div></li>`).join('')}</ul>` : ''}</section>`;
     }
     if (PMB.user) { rpc('claim_customer_account', { p_tokens: [token] }).catch(() => {}); }
@@ -377,6 +379,7 @@
     body += `<p class="center"><button class="btn small ghost" data-act="reload">Refresh</button> <a class="btn small ghost" href="${wa}" target="_blank" rel="noopener">Message us on WhatsApp</a></p>`;
     setPage(body, publicNav());
     state.actions.copy = () => copyText(trackUrl(token));
+    state.submits.report = (f, fd) => PMB.pay.send(fd, token);
     state.actions.reload = () => PMB.render();
     state.actions.accept = async () => {
       if (!PMB.confirmBox('Accept this quotation? We will then create your order and you can pay the deposit.')) return;

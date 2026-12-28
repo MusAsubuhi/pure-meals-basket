@@ -106,7 +106,7 @@
       <div class="tiles">${tile(d.new_requests, 'New requests', 'requests?s=SUBMITTED', 'gold')}${tile(d.quotes_draft, 'Quotations to finish', 'requests?s=UNDER_REVIEW')}${tile(d.quotes_waiting, 'Quotations awaiting customers', 'requests?s=quoted')}${tile(d.quotes_expiring, 'Expiring within 48 hours', 'requests?s=quoted', 'orange')}
       ${tile(d.awaiting_payment, 'Orders awaiting deposit', 'orders?s=PENDING_PAYMENT', 'orange')}${tile(d.payments_to_confirm, 'Payments to confirm', 'payments', 'gold')}${tile(d.in_progress, 'Orders in progress', 'orders?s=active')}${tile(d.upcoming_7d, 'Due in the next 7 days', 'orders?s=active')}</div>
       <div class="two"><section class="card"><h2>Balance outstanding</h2><p class="bignum">${money(d.balance_outstanding)}</p><p class="muted">Collected this month: <strong>${money(d.collected_this_month)}</strong></p></section>
-      <section class="card"><h2>Payments waiting for confirmation</h2>${pays.length ? `<ul class="lines">${pays.map((p) => `<li><div><a href="#/staff/order/${p.orders.id}">${esc(p.orders.reference)}</a> ${esc(p.orders.customer_name)}<div class="muted">${esc(p.reference)} &middot; ${esc(label(p.method))}</div></div><div class="r">${money(p.amount)}</div></li>`).join('')}</ul>` : '<p class="muted">Nothing waiting.</p>'}</section></div>
+      <section class="card"><h2>Payments waiting for confirmation</h2>${pays.length ? `<ul class="lines">${pays.map((p) => `<li><div><a href="#/staff/order/${p.orders.id}">${esc(p.orders.reference)}</a> ${esc(p.orders.customer_name)}<div class="muted">${esc(p.reference)} &middot; ${esc(label(p.method))}</div></div><div class="r">${money(p.amount)}</div></li>`).join('')}</ul>` : '<p class="muted">No hand-recorded payments waiting.</p>'}<p><a href="#/staff/payments">Check customer reports</a></p></section></div>
       <section class="card"><h2>Requests needing attention</h2>${reqs.length ? `<ul class="lines">${reqs.map((r) => `<li><div><a href="#/staff/request/${r.id}">${esc(r.reference)}</a> ${esc(r.customers.name)}<div class="muted">${fmtDateTime(r.submitted_at)}${r.event_date ? ' &middot; for ' + fmtDate(r.event_date) : ''}</div></div><div class="r">${badge(r.status)}</div></li>`).join('')}</ul>` : '<p class="muted">All caught up.</p>'}</section>`, nav());
   }));
 
@@ -219,12 +219,12 @@
         ${f && f.failure_reason ? `<p class="note">Last delivery problem: ${esc(f.failure_reason)}</p>` : ''}</section>
       <section class="card"><h2>Payments</h2>
         ${pays.length ? `<table class="tbl"><thead><tr><th>Reference</th><th>Method</th><th>Date</th><th class="r">Amount</th><th>Status</th><th></th></tr></thead><tbody>${pays.map((p) => `<tr><td>${esc(p.reference)}${p.provider_reference ? `<div class="muted">${esc(p.provider_reference)}</div>` : ''}${p.note ? `<div class="muted">${esc(p.note)}</div>` : ''}</td><td>${esc(label(p.method))}</td><td>${fmtDate(p.paid_at)}</td><td class="r">${money(p.amount)}</td><td>${badge(p.status)}</td>
-          <td>${p.status === 'PENDING' && isFinance() ? `<button class="link" data-act="confirm" data-id="${p.id}">Confirm</button> <button class="link danger" data-act="reject" data-id="${p.id}">Reject</button>` : ''}${p.status === 'SUCCESS' && isOwner() && ['PENDING_PAYMENT', 'CONFIRMED'].includes(o.status) ? `<button class="link danger" data-act="reverse" data-id="${p.id}">Reverse</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No payments recorded yet.</p>'}
+          <td>${p.status === 'PENDING' && isFinance() ? `${p.recorded_by === me.id ? '<span class="muted">Waiting for another person to confirm</span>' : `<button class="link" data-act="confirm" data-id="${p.id}">Confirm</button>`} <button class="link danger" data-act="reject" data-id="${p.id}">Reject</button>` : ''}${p.status === 'SUCCESS' && isOwner() && ['PENDING_PAYMENT', 'CONFIRMED'].includes(o.status) ? `<button class="link danger" data-act="reverse" data-id="${p.id}">Reverse</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No payments recorded yet.</p>'}
         ${open && Number(o.balance_due) > 0 ? `<h3>Record a payment</h3><form data-submit="pay"><div class="two"><label>Amount (KES)<input name="amount" type="number" step="0.01" min="1" required value="${o.status === 'PENDING_PAYMENT' ? Math.max(0, Number(o.payment_required) - Number(o.amount_paid)) : Number(o.balance_due)}"></label>
           <label>Method<select name="method"><option value="MPESA">M-Pesa</option><option value="CASH">Cash</option></select></label></div>
           <div class="two"><label>M-Pesa code (required for M-Pesa)<input name="ref" maxlength="30"></label><label>Date received<input name="date" type="date" max="${new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10)}" value="${new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10)}"></label></div>
           <label>Note<input name="note" maxlength="200"></label>
-          ${isFinance() ? '<label class="radio"><input type="checkbox" name="confirm" checked> Confirm it now (I have seen the money)</label>' : '<p class="muted">A manager will confirm this payment.</p>'}
+          <p class="muted">Someone else on the team confirms money you record here.</p>
           <button class="btn" type="submit">Record payment</button></form>` : ''}</section>
       <section class="card"><h3>History</h3><ul class="lines">${(o.order_events || []).sort((a, b) => b.created_at.localeCompare(a.created_at)).map((e) => `<li><div>${esc(e.event.replace(/_/g, ' ').toLowerCase())}${e.detail ? `<div class="muted">${esc(e.detail)}</div>` : ''}</div><div class="r muted">${fmtDateTime(e.created_at)}</div></li>`).join('')}</ul></section>`, nav());
     const reload = () => PMB.render();
@@ -247,16 +247,35 @@
     state.actions.reverse = async (b) => { const why = window.prompt('Why is this payment being reversed?', ''); if (!why) return; await rpc('reverse_payment', { p_payment: b.dataset.id, p_reason: why }); reload(); };
     state.submits.pay = async (f, fd) => {
       const d = fieldVal(fd, 'date');
-      await rpc('record_payment', { p_order: id, p_amount: numOrNull(fieldVal(fd, 'amount')), p_method: fieldVal(fd, 'method'), p_provider_ref: fieldVal(fd, 'ref') || null, p_paid_at: d ? new Date(d + 'T12:00:00+03:00').toISOString() : null, p_note: fieldVal(fd, 'note') || null, p_confirm: fd.get('confirm') === 'on' });
-      toast('Payment recorded'); reload();
+      await rpc('record_payment', { p_order: id, p_amount: numOrNull(fieldVal(fd, 'amount')), p_method: fieldVal(fd, 'method'), p_provider_ref: fieldVal(fd, 'ref') || null, p_paid_at: d ? new Date(d + 'T12:00:00+03:00').toISOString() : null, p_note: fieldVal(fd, 'note') || null });
+      toast('Payment recorded. Someone else must confirm it.'); reload();
     };
   }));
 
   route(/^\/staff\/payments$/, () => guard('payments', async (nav) => {
-    const rows = await q(sb.from('payments').select('*, orders(id,reference,customer_name)').order('created_at', { ascending: false }).limit(200));
+    const [rows, waiting] = await Promise.all([
+      q(sb.from('payments').select('*, orders(id,reference,customer_name)').order('created_at', { ascending: false }).limit(200)),
+      isFinance() ? rpc('staff_reports') : null]);
+    const late = (waiting || []).filter((r) => r.overdue).length;
+    const card = (r) => `<li class="report ${r.overdue ? 'late' : ''}"><div class="head"><strong>${esc(r.code)}</strong>${r.overdue ? '<span class="badge red">Over 24 hours</span>' : ''}</div>
+      <p class="muted">Customer says ${money(r.amount)}, paid ${fmtDate(r.paid_on)} &middot; sent ${fmtDateTime(r.sent_at)}</p>
+      <ul class="lines">${r.lines.map((l) => `<li><div><a href="#/staff/order/${l.id}">${esc(l.reference)}</a> ${esc(l.customer)}</div><div class="r">${money(l.balance)} owing</div></li>`).join('')}</ul>
+      ${r.mine ? '<p class="muted">You sent this report, so someone else must check it.</p>' : `<form data-submit="check" data-id="${r.id}" class="row"><label>Amount shown on the phone (KES)<input name="amount" type="number" inputmode="decimal" step="0.01" min="1" required></label><button class="btn" type="submit">Confirm</button> <button class="btn ghost danger" type="button" data-act="decline" data-id="${r.id}">Decline</button></form>`}</li>`;
     const pending = rows.filter((p) => p.status === 'PENDING');
     const tbl = (list) => `<table class="tbl"><thead><tr><th>Payment</th><th>Order</th><th>Method</th><th>Date</th><th class="r">Amount</th><th>Status</th></tr></thead><tbody>${list.map((p) => `<tr><td>${esc(p.reference)}${p.provider_reference ? `<div class="muted">${esc(p.provider_reference)}</div>` : ''}</td><td><a href="#/staff/order/${p.orders.id}">${esc(p.orders.reference)}</a><div class="muted">${esc(p.orders.customer_name)}</div></td><td>${esc(label(p.method))}</td><td>${fmtDate(p.paid_at)}</td><td class="r">${money(p.amount)}</td><td>${badge(p.status)}</td></tr>`).join('')}</tbody></table>`;
-    setPage(`<h1>Payments</h1><section class="card"><h2>Waiting for confirmation</h2>${pending.length ? tbl(pending) : '<p class="muted">Nothing waiting.</p>'}<p class="muted">Open the order to confirm or reject a payment.</p></section><section class="card"><h2>All payments</h2>${rows.length ? tbl(rows) : '<p class="muted">No payments yet.</p>'}</section>`, nav());
+    setPage(`<h1>Payments</h1>${waiting ? `<section class="card"><h2>Customer reports to check (${waiting.length})</h2>${late ? `<p class="note"><strong>${late} waiting more than 24 hours.</strong></p>` : ''}
+      <p class="muted">Find each code in the M-Pesa messages on the 0710 814455 phone, type the amount the message shows, then confirm. If you cannot find it, decline it and say what the customer should do.</p>
+      ${waiting.length ? `<ul class="lines">${waiting.map(card).join('')}</ul>` : '<p class="muted">Nothing waiting.</p>'}</section>` : ''}
+      <section class="card"><h2>Recorded by the team, waiting for confirmation</h2>${pending.length ? tbl(pending) : '<p class="muted">Nothing waiting.</p>'}<p class="muted">Open the order to confirm or reject a payment.</p></section><section class="card"><h2>All payments</h2>${rows.length ? tbl(rows) : '<p class="muted">No payments yet.</p>'}</section>`, nav());
+    state.submits.check = async (fm, fd) => {
+      const r = await rpc('confirm_report', { p_report: fm.dataset.id, p_amount: numOrNull(fieldVal(fd, 'amount')) });
+      toast(Number(r.unclaimed) > 0 ? 'Confirmed. ' + money(r.unclaimed) + ' is more than was owed: follow up with the customer.' : 'Payment confirmed'); PMB.render();
+    };
+    state.actions.decline = async (b) => {
+      const why = window.prompt('Why is it declined? The customer will see this, so say what they should do.', '');
+      if (!why) return;
+      await rpc('decline_report', { p_report: b.dataset.id, p_reason: why }); toast('Declined'); PMB.render();
+    };
   }));
 
   // ---- kitchen board (cooks) ----

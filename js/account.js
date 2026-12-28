@@ -94,15 +94,19 @@
     if (!data.session) { go('/account/signin'); return; }
     PMB.user = data.session.user;
     await claimAll();
-    const [acct, orders, receipts] = await Promise.all([rpc('my_account'), rpc('my_orders'), rpc('my_receipts')]);
+    const [acct, orders, receipts, reported, settings] = await Promise.all([rpc('my_account'), rpc('my_orders'), rpc('my_receipts'), rpc('my_reports'), rpc('public_settings')]);
+    const owing = orders.filter((o) => o.order_id && Number(o.balance_due) > 0 && !['CANCELLED', 'COMPLETED'].includes(o.order_status)).map((o) => ({ id: o.order_id, reference: o.order_reference, balance: o.balance_due }));
     const who = (acct && acct.name ? acct.name.split(' ')[0] : '') || (acct && acct.email) || '';
     setPage(`<section class="card"><div class="head"><h1>My account</h1><button class="btn small ghost" data-act="logout">Sign out</button></div>
       <p class="muted">${who ? 'Signed in as ' + esc(acct && acct.email ? acct.email : who) : ''}</p></section>
       <section class="card"><h2>My orders</h2>${orders.length ? `<ul class="lines acct-orders">${orders.map(orderCard).join('')}</ul>`
         : `<p>No orders on this account yet.</p><p class="muted">If you have ordered before, open the tracking link we sent you while you are signed in, and that order will be added here.</p><p><a class="btn" href="#/">See the menu</a></p>`}</section>
-      <section class="card"><h2>My receipts</h2>${receipts.length ? `<ul class="lines">${receipts.map((x) => `<li><div><strong>${esc(x.receipt_no)}</strong><div class="muted">${esc(x.order_reference)} &middot; ${fmtDate(x.paid_at)} &middot; ${esc(label(x.method))}</div></div><div class="r">${money(x.amount)}<div><a href="#/account/receipt/${esc(x.id)}">View receipt</a></div></div></li>`).join('')}</ul>`
-        : '<p class="muted">A receipt appears here automatically as soon as we confirm a payment.</p>'}</section>`, nav());
+      ${owing.length || reported.length ? `<section class="card"><h2>Payments</h2>${owing.length ? PMB.pay.box(settings.payment_instructions, owing) : ''}${PMB.pay.reports(reported)}</section>` : ''}
+      <section class="card" id="statement"></section>`, nav());
+    showStatement(orders, receipts, new Date(Date.now() + 3 * 3600e3).getUTCFullYear());
+    state.submits.report = (f, fd) => PMB.pay.send(fd, null, owing);
     state.actions.logout = async () => { await sb.auth.signOut(); PMB.user = null; go('/'); };
+    state.actions.year = (b) => showStatement(orders, receipts, Number(b.dataset.y));
     state.actions.reorder = async (b) => {
       const items = await rpc('my_reorder', { p_request: b.dataset.id });
       const c = PMB.cart.get(); let added = 0; const skipped = [];
@@ -120,6 +124,21 @@
       go('/request');
     };
   });
+
+  // What was billed, paid and still owed in one year, with the receipts for the money received.
+  const yearOf = (d) => new Date(new Date(d).getTime() + 3 * 3600e3).getUTCFullYear();
+  function showStatement(orders, receipts, year) {
+    const billed = orders.filter((o) => o.order_id && o.order_status !== 'CANCELLED');
+    const years = [...new Set([new Date(Date.now() + 3 * 3600e3).getUTCFullYear(), ...billed.map((o) => yearOf(o.created_at)), ...receipts.map((x) => yearOf(x.paid_at))])].sort((a, b) => b - a);
+    const mine = billed.filter((o) => yearOf(o.created_at) === year), got = receipts.filter((x) => yearOf(x.paid_at) === year);
+    const sum = (list, k) => list.reduce((s, x) => s + Number(x[k] || 0), 0);
+    document.getElementById('statement').innerHTML = `<h2>My statement</h2>
+      ${years.length > 1 ? `<div class="chips">${years.map((y) => `<button class="chip ${y === year ? 'on' : ''}" data-act="year" data-y="${y}">${y}</button>`).join('')}</div>` : ''}
+      ${mine.length ? `<dl class="sums"><dt>Billed on ${year} orders</dt><dd>${money(sum(mine, 'total'))}</dd><dt>Paid to us in ${year}</dt><dd>${money(sum(got, 'amount'))}</dd><dt class="big">Still owing on ${year} orders</dt><dd class="big">${money(sum(mine, 'balance_due'))}</dd></dl>`
+        : `<p>Nothing has been billed to you in ${year}.</p>`}
+      <h3>Payments received</h3>${got.length ? `<ul class="lines">${got.map((x) => `<li><div><strong>${esc(x.receipt_no)}</strong><div class="muted">${esc(x.order_reference)} &middot; ${fmtDate(x.paid_at)} &middot; ${esc(label(x.method))}</div></div><div class="r">${money(x.amount)}<div><a href="#/account/receipt/${esc(x.id)}">View receipt</a></div></div></li>`).join('')}</ul>`
+        : `<p class="muted">No payments received in ${year}. A receipt appears here as soon as we confirm a payment.</p>`}`;
+  }
 
   function showReceipt(r, back, backLabel) {
     if (!r) { setPage('<section class="card"><h1>We could not find that receipt</h1><p>A receipt is issued once a payment is confirmed.</p><p><a class="btn" href="' + back + '">Back</a></p></section>', nav()); return; }
