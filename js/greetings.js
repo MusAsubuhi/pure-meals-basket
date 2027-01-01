@@ -4,10 +4,15 @@
   const day = (d, year) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', Object.assign({ weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }, year ? { year: 'numeric' } : {})).replace(',', '');
   const status = (g) => (g.status === 'sent' ? `Sent to ${g.sent}` : g.status === 'sending' ? `Going out: ${g.sent} sent so far` : g.approved ? `Approved. Will send on ${day(g.day)}` : 'Waiting for an owner to approve');
 
+  // Words typed but not saved, kept while the page redraws (after adding a contact, moving a date and so on).
+  const typed = new Map();
+  const words = (g) => ({ subject: g.subject, body: g.body, whatsapp: g.whatsapp });
+  const plain = (s) => String(s).replace(/\r\n/g, '\n').trim();
+
   function card(g, owner) {
     const draft = g.status === 'draft';
     const ro = draft ? '' : ' readonly';
-    return `<section class="card" data-greeting="${g.id}"><h2>${esc(g.name)}</h2><p class="muted">${day(g.day)}</p><p><strong>${status(g)}</strong></p>
+    return `<section class="card" data-greeting="${g.id}"><h2>${esc(g.name)}</h2><p class="muted">${day(g.day)}</p><p><strong>${status(g)}</strong></p>${g.missed.length ? `<p class="note">Could not send to: ${g.missed.map(esc).join(', ')}</p>` : ''}
       <form data-submit="gsave-${g.id}">
         <label>Subject<input name="subject" maxlength="200" value="${esc(g.subject)}"${ro}></label>
         <label>Email ({name} becomes each person's name)<textarea name="body" rows="7" maxlength="6000"${ro}>${esc(g.body)}</textarea></label>
@@ -29,17 +34,44 @@
         ${d.contacts.map((c) => `<div class="ck-item">${esc(c.name)} <span class="muted">${esc(c.email)}. ${esc(c.how)}</span><div class="row"><button class="btn small ghost" data-act="gremove" data-id="${c.id}">Remove</button></div></div>`).join('')}</details>
       <details class="card ck"><summary><strong>Coming later</strong></summary>${d.coming.map((c) => `<div class="ck-item">${esc(c.name)} <span class="muted">${day(c.day, true)}</span></div>`).join('')}</details>`, nav());
 
-    const again = () => PMB.render();
+    // Each card remembers the words it opened with; typed words go back in only if nobody else has changed them since.
+    const seen = {};
+    const formOf = (id) => document.querySelector(`[data-greeting="${id}"] form[data-submit^="gsave-"]`);
     d.drafts.forEach((g) => {
-      const wording = (f) => { const fd = new FormData(f); return { p_id: g.id, p_subject: fieldVal(fd, 'subject'), p_body: fieldVal(fd, 'body'), p_whatsapp: fieldVal(fd, 'whatsapp') }; };
-      state.submits['gsave-' + g.id] = async (f) => { await rpc('greet_save', wording(f)); toast('Saved'); again(); };
+      seen[g.id] = words(g);
+      const kept = typed.get(g.id), form = formOf(g.id);
+      if (kept && form && JSON.stringify(kept.seen) === JSON.stringify(seen[g.id])) Object.entries(kept.now).forEach(([k, v]) => { form.elements[k].value = v; });
+      typed.delete(g.id);
+    });
+    const read = (f) => { const fd = new FormData(f); return { subject: fieldVal(fd, 'subject'), body: fieldVal(fd, 'body'), whatsapp: fieldVal(fd, 'whatsapp') }; };
+    const again = () => {
+      d.drafts.forEach((g) => {
+        const form = formOf(g.id);
+        if (!form || g.status !== 'draft') return;
+        const now = read(form);
+        if (Object.keys(now).some((k) => plain(now[k]) !== plain(seen[g.id][k]))) typed.set(g.id, { now, seen: seen[g.id] });
+      });
+      PMB.render();
+    };
+    // Save what is on the screen. If the words have been changed elsewhere, show theirs instead.
+    const save = async (id, form) => {
+      const now = read(form);
+      try {
+        await rpc('greet_save', { p_id: id, p_subject: now.subject, p_body: now.body, p_whatsapp: now.whatsapp, p_seen: seen[id] });
+      } catch (e) {
+        if (/changed the wording/.test(e.message)) PMB.render();
+        throw e;
+      }
+      seen[id] = now;
+    };
+    d.drafts.forEach((g) => {
+      state.submits['gsave-' + g.id] = async (f) => { await save(g.id, f); toast('Saved'); again(); };
       state.submits['gmove-' + g.id] = async (f, fd) => { await rpc('greet_set_day', { p_name: g.name, p_from: g.day, p_to: fieldVal(fd, 'to') || null }); toast('Date changed'); again(); };
     });
     const find = (b) => d.drafts.find((g) => g.id === b.dataset.id);
     // Approve what is on the screen: save it first, so nobody approves words they are not looking at.
     state.actions.gapprove = async (b) => {
-      const fd = new FormData(b.closest('form'));
-      await rpc('greet_save', { p_id: b.dataset.id, p_subject: fieldVal(fd, 'subject'), p_body: fieldVal(fd, 'body'), p_whatsapp: fieldVal(fd, 'whatsapp') });
+      await save(b.dataset.id, b.closest('form'));
       await rpc('greet_approve', { p_id: b.dataset.id }); toast('Approved'); again();
     };
     state.actions.gcopy = async (b) => copyText(find(b).whatsapp);

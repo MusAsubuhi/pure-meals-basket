@@ -12,7 +12,7 @@ create table if not exists pmb.greet_sends (
   status text not null default 'sending', error text, at timestamptz not null default now(), primary key (greeting_id, email));
 create table if not exists pmb.greet_contacts (
   id uuid primary key default gen_random_uuid(), name text not null, email text not null unique, how text not null,
-  added_by uuid, agreed_at timestamptz not null default now(), unsubscribed_at timestamptz, token uuid not null default gen_random_uuid());
+  added_by uuid, agreed_at timestamptz not null default now(), unsubscribed_at timestamptz, token uuid not null default gen_random_uuid(), removed_at timestamptz);
 alter table pmb.greet_days enable row level security;
 alter table pmb.greetings enable row level security;
 alter table pmb.greet_sends enable row level security;
@@ -68,7 +68,8 @@ end $$;
 
 create or replace function pmb.greet_need_writer() returns uuid language plpgsql stable security definer set search_path = pmb, pg_temp as $$
 begin
-  if not coalesce(pmb.ck_is_member() and (pmb.is_owner() or auth.uid() in (select pmb.ck_holders('staff'))), false) then raise exception 'Not allowed: greetings are written by the front desk'; end if;
+  if not coalesce(pmb.ck_is_member() and (pmb.is_owner() or auth.uid() in (select pmb.ck_holders('staff'))
+      or exists (select 1 from pmb.staff s where s.user_id = auth.uid() and s.active and s.role = 'manager')), false) then raise exception 'Not allowed: greetings are written by the front desk'; end if;
   return auth.uid();
 end $$;
 
@@ -78,21 +79,27 @@ begin
   perform pmb.greet_need_writer(); own := pmb.is_owner();
   perform pmb.greet_draft(t);
   return jsonb_build_object('today', t, 'owner', own,
-    'contacts', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'email', email, 'how', how) order by name) from pmb.greet_contacts where unsubscribed_at is null), '[]'::jsonb),
+    'contacts', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'email', email, 'how', how) order by name) from pmb.greet_contacts where unsubscribed_at is null and removed_at is null), '[]'::jsonb),
     'drafts', coalesce((select jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name, 'day', g.send_on, 'subject', g.subject, 'body', g.body, 'whatsapp', g.whatsapp,
         'status', g.status, 'approved', g.approved_at is not null, 'whatsapp_done', g.whatsapp_done_at is not null,
-        'sent', (select count(*) from pmb.greet_sends x where x.greeting_id = g.id and x.status = 'sent')) order by g.send_on, g.name)
+        'sent', (select count(*) from pmb.greet_sends x where x.greeting_id = g.id and x.status = 'sent'),
+        'missed', coalesce((select jsonb_agg(x.email order by x.email) from pmb.greet_sends x where x.greeting_id = g.id and x.status in ('failed','unsure')), '[]'::jsonb)) order by g.send_on, g.name)
       from pmb.greetings g where g.send_on >= t - 7), '[]'::jsonb),
     'coming', coalesce((select jsonb_agg(jsonb_build_object('name', d.name, 'day', d.day) order by d.day)
       from pmb.greet_days d where d.active and d.day >= t and not exists (select 1 from pmb.greetings g where g.name = d.name and g.send_on = d.day)), '[]'::jsonb));
 end $$;
 
-create or replace function pmb.greet_save(p_id uuid, p_subject text, p_body text, p_whatsapp text) returns void language plpgsql security definer set search_path = pmb, pg_temp as $$
+-- p_seen is what the person's screen was opened with, so an old screen cannot overwrite newer words.
+create or replace function pmb.greet_save(p_id uuid, p_subject text, p_body text, p_whatsapp text, p_seen jsonb default null) returns void language plpgsql security definer set search_path = pmb, pg_temp as $$
 declare me uuid := pmb.greet_need_writer(); g pmb.greetings; sj text := btrim(coalesce(p_subject,'')); bd text := btrim(coalesce(p_body,'')); wa text := btrim(coalesce(p_whatsapp,''));
 begin
   select * into g from pmb.greetings where id = p_id for update;
   if g.id is null then raise exception 'That greeting was not found'; end if;
   if g.status <> 'draft' then raise exception 'This greeting has already started going out'; end if;
+  if p_seen is not null and (btrim(p_seen->>'subject'), replace(btrim(p_seen->>'body'), E'\r\n', E'\n'), replace(btrim(p_seen->>'whatsapp'), E'\r\n', E'\n'))
+      is distinct from (g.subject, g.body, g.whatsapp) then
+    raise exception 'Someone has changed the wording since you opened it. Read it again.';
+  end if;
   if sj = '' or bd = '' or wa = '' then raise exception 'Write a subject, an email and a WhatsApp message'; end if;
   if length(sj) > 200 or length(bd) > 6000 or length(wa) > 2000 then raise exception 'That is too long'; end if;
   -- browsers send new lines as CR LF; only a real change cancels the approval
@@ -110,6 +117,10 @@ begin
   if g.id is null then raise exception 'That greeting was not found'; end if;
   if g.status <> 'draft' then raise exception 'This greeting has already started going out'; end if;
   if g.send_on < pmb.ck_today_date() then raise exception 'That day has passed'; end if;
+  -- the last run of the day starts at 17:40
+  if g.send_on = pmb.ck_today_date() and (pmb.ck_now() at time zone 'Africa/Nairobi')::time >= time '17:40' then
+    raise exception 'It is too late to send it today. Change the date, or send the WhatsApp message yourself.';
+  end if;
   update pmb.greetings set approved_at = now(), approved_by = auth.uid() where id = p_id;
 end $$;
 
@@ -147,18 +158,42 @@ begin
   if how_ = '' then raise exception 'Say how and when they agreed'; end if;
   if exists (select 1 from pmb.greet_contacts where email = em and unsubscribed_at is not null) then raise exception 'They asked to stop receiving these'; end if;
   insert into pmb.greet_contacts (name, email, how, added_by) values (left(nm, 120), em, left(how_, 200), uid)
-    on conflict (email) do update set name = excluded.name, how = excluded.how;
+    on conflict (email) do update set name = excluded.name, how = excluded.how, removed_at = null;
 end $$;
 create or replace function pmb.greet_remove_contact(p_id uuid) returns void language plpgsql security definer set search_path = pmb, pg_temp as $$
 begin
   perform pmb.greet_need_writer();
-  delete from pmb.greet_contacts where id = p_id and unsubscribed_at is null;
+  -- kept, not deleted: the unsubscribe link already in their inbox must go on working
+  update pmb.greet_contacts set removed_at = now() where id = p_id and unsubscribed_at is null;
 end $$;
 create or replace function pmb.greet_unsubscribe(p_token uuid) returns boolean language plpgsql security definer set search_path = pmb, pg_temp as $$
 begin
   update pmb.greet_contacts set unsubscribed_at = coalesce(unsubscribed_at, now()) where token = p_token;
   return found;
 end $$;
+
+-- ---------- for the sender (service role only) ----------
+-- Today's greetings, and for two days after, any that started and did not reach everyone.
+create or replace function pmb.greet_due(p_today date) returns setof pmb.greetings language sql stable security definer set search_path = pmb, pg_temp as $$
+  select * from pmb.greetings where status <> 'sent' and not pmb.greet_blocked(p_today)
+    and (send_on = p_today or (status = 'sending' and send_on between p_today - 2 and p_today)) order by send_on, name $$;
+-- The free email plan allows 300 a day, shared with orders and everything else: greetings take at most 150.
+create or replace function pmb.greet_quota(p_today date) returns int language sql stable security definer set search_path = pmb, pg_temp as $$
+  select greatest(0, 150 - count(*))::int from pmb.greet_sends where (at at time zone 'Africa/Nairobi')::date = p_today $$;
+create or replace function pmb.greet_waiting(p_id uuid, p_limit int) returns table (email text, name text, token uuid)
+  language sql stable security definer set search_path = pmb, pg_temp as $$
+  select c.email, c.name, c.token from pmb.greet_contacts c
+  where c.unsubscribed_at is null and c.removed_at is null
+    and not exists (select 1 from pmb.greet_sends s where s.greeting_id = p_id and s.email = c.email)
+  order by c.email limit greatest(0, p_limit) $$;
+-- Locks the wording, but only if it is still the approved wording just read. (Sent in the request body, however long.)
+create or replace function pmb.greet_claim(p_id uuid, p_subject text, p_body text) returns boolean language plpgsql security definer set search_path = pmb, pg_temp as $$
+begin
+  update pmb.greetings set status = 'sending' where id = p_id and status <> 'sent' and approved_at is not null and subject = p_subject and body = p_body;
+  return found;
+end $$;
+create or replace function pmb.greet_finish(p_id uuid) returns void language sql security definer set search_path = pmb, pg_temp as $$
+  update pmb.greetings set status = 'sent' where id = p_id and status = 'sending' and not exists (select 1 from pmb.greet_waiting(p_id, 1)) $$;
 
 -- ---------- who may call what ----------
 do $$ declare f record; begin
@@ -167,12 +202,13 @@ do $$ declare f record; begin
   end loop;
   revoke all on function pmb.ck_list_json(pmb.ck_lists) from public, anon, authenticated;
 end $$;
-grant execute on function pmb.greet_list(), pmb.greet_save(uuid,text,text,text), pmb.greet_approve(uuid), pmb.greet_whatsapp_done(uuid),
+grant execute on function pmb.greet_list(), pmb.greet_save(uuid,text,text,text,jsonb), pmb.greet_approve(uuid), pmb.greet_whatsapp_done(uuid),
   pmb.greet_set_day(text,date,date), pmb.greet_add_contact(text,text,text), pmb.greet_remove_contact(uuid) to authenticated;
 grant execute on function pmb.greet_unsubscribe(uuid) to anon, authenticated;
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'service_role') then
-    grant execute on function pmb.greet_draft(date) to service_role;
+    grant execute on function pmb.greet_draft(date), pmb.greet_due(date), pmb.greet_quota(date), pmb.greet_waiting(uuid,int),
+      pmb.greet_claim(uuid,text,text), pmb.greet_finish(uuid) to service_role;
     grant select, update on pmb.greetings to service_role;
     grant select on pmb.greet_contacts to service_role;
     grant select, insert, update, delete on pmb.greet_sends to service_role;

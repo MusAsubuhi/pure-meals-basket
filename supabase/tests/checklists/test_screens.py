@@ -2,6 +2,7 @@
 Run: python3 supabase/tests/checklists/test_screens.py [screenshot-folder]"""
 import os, sys, json, re, socket, threading, functools, http.server
 from playwright.sync_api import sync_playwright, expect
+from psycopg.types.json import Jsonb
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_rules.py")).read()
 exec(src.split("fails = 0")[0])
 OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/pmbshots"; os.makedirs(OUT, exist_ok=True)
@@ -16,7 +17,7 @@ def call(source, req):
             if fn == "my_role": return {"data": db.one("select role from pmb.staff where user_id=%s", db.people[who])}
             if not fn.startswith(("ck_", "greet_")): return {"data": [] if fn != "staff_dashboard" else {}}
             names = ", ".join(f"{k} => %s" for k in args)
-            return {"data": json.loads(json.dumps(db.as_(who, f"select pmb.{fn}({names})", list(args.values()))[0][0], default=str))}
+            return {"data": json.loads(json.dumps(db.as_(who, f"select pmb.{fn}({names})", [Jsonb(v) if isinstance(v, dict) else v for v in args.values()])[0][0], default=str))}
         except Exception as e:
             return {"error": {"message": str(e).split("\n")[0]}}
 
@@ -97,9 +98,25 @@ with sync_playwright() as p:
     expect(desk.get_by_text("International Women's Day").first).to_be_visible()
     desk.get_by_text("Who receives").click(); desk.locator("input[name=name]").fill("Amina"); desk.locator("input[name=email]").fill("a@x.com"); desk.locator("input[name=how]").fill("Asked at collection")
     desk.get_by_role("button", name="Add", exact=True).click(); expect(desk.get_by_text("It goes to the 1 who agreed")).to_be_visible()
+    # adding a contact or moving a date must not throw away words still being typed
+    subject = desk.locator("[data-greeting] input[name=subject]").first
+    subject.fill("Half written subject")
+    desk.get_by_text("Who receives").click() if not desk.locator("input[name=name]").is_visible() else None
+    desk.locator("input[name=name]").fill("Bo"); desk.locator("input[name=email]").fill("bo@x.com"); desk.locator("input[name=how]").fill("Told us")
+    desk.get_by_role("button", name="Add", exact=True).click(); expect(desk.get_by_text("It goes to the 2 who agreed")).to_be_visible()
+    assert subject.input_value() == "Half written subject", "the typing was lost"
+    # an owner whose screen is older than the words cannot approve over them
+    stale = open_("ben", "/staff/greetings"); expect(stale.get_by_role("button", name="Approve")).to_be_visible()
+    desk.get_by_role("button", name="Save", exact=True).first.click(); expect(desk.get_by_role("status")).to_contain_text("Saved")
+    stale.get_by_role("button", name="Approve").click()
+    expect(stale.get_by_role("status")).to_contain_text("changed the wording")
+    expect(stale.locator("input[name=subject]").first).to_have_value("Half written subject")
+    assert db.one("select approved_at from pmb.greetings limit 1") is None, "approved words nobody had read"
     owner = open_("ben", "/staff/greetings"); owner.get_by_role("button", name="Approve").click()
     expect(owner.get_by_text("Approved. Will send on")).to_be_visible(); shot(owner, "6-greetings")
-    tok = db.one("select token from pmb.greet_contacts")
+    db.q("insert into pmb.greet_sends(greeting_id,email,status) select id, 'bo@x.com', 'failed' from pmb.greetings limit 1")
+    owner.reload(); expect(owner.get_by_text("Could not send to: bo@x.com")).to_be_visible()
+    tok = db.one("select token from pmb.greet_contacts where email='a@x.com'")
     anyone = open_("stranger", "/unsubscribe/" + str(tok)); anyone.get_by_role("button", name="Yes, stop them").click()
     expect(anyone.get_by_text("You will not receive any more")).to_be_visible()
     br.close()

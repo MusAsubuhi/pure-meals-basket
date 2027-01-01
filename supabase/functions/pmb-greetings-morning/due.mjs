@@ -12,18 +12,34 @@ export function compose(g, to) {
   return { subject: fill(g.subject), html, text: `${body}\n\nUnsubscribe: ${link}` };
 }
 
-/** Sends up to `limit` copies. Each address is claimed first, so two runs can never send anyone two. */
+/** Only an answer that blames the recipient marks an address as bad. "Sender is not valid" is our own setup. */
+async function badAddress(r) {
+  if (r.status !== 400 && r.status !== 422) return false;
+  let m = "";
+  try { m = String((await r.json()).message || ""); } catch { return false; }
+  return !/sender|account|activat/i.test(m) && /\bto\b|recipient|email/i.test(m);
+}
+
+/**
+ * Sends up to `limit` copies. Each address is claimed first, and stays claimed unless Brevo clearly refused,
+ * so two runs can never send anyone two. `stop` means: send nothing more in this run.
+ */
 export async function sendBatch(g, people, limit, { claim, post, record, release }) {
-  let sent = 0, failed = 0;
+  let sent = 0, failed = 0, unheard = 0;
   for (const to of people.slice(0, Math.max(0, limit))) {
     if (!(await claim(to.email))) continue;
-    let r;
-    try { r = await post(to, compose(g, to)); } catch { failed++; break; } // it may have gone, so the claim stays
-    if (r.ok) { await record(to.email, "sent"); sent++; continue; }
+    let r = null;
+    try { r = await post(to, compose(g, to)); } catch { /* it may have gone */ }
+    if (r?.ok) { await record(to.email, "sent"); sent++; unheard = 0; continue; }
     failed++;
-    if (r.status === 400) { await record(to.email, "failed"); continue; } // this address is no good
-    await release(to.email); // the account or the day's limit: try again on a later run
-    break;
+    if (!r || r.status >= 500) {
+      await record(to.email, "unsure");
+      if (++unheard >= 3) return { sent, failed, stop: true };
+      continue;
+    }
+    if (await badAddress(r)) { await record(to.email, "failed"); continue; }
+    await release(to.email); // our account, sender or the day's limit: nothing left, try again on a later run
+    return { sent, failed, stop: true };
   }
-  return { sent, failed };
+  return { sent, failed, stop: false };
 }
