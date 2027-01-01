@@ -39,7 +39,7 @@
   function entry(l, e) {
     const shown = `${e.reason ? `<div>${esc(e.reason)}</div>` : ''}${e.proof ? `<div class="muted">Proof: ${esc(e.proof)}</div>` : ''}${e.late ? '<div class="muted">Marked late</div>' : ''}`;
     if (!editable(l)) return `<div class="ck-item"><strong>${esc(e.label)}</strong><div>${MARK[e.mark] || 'Not marked'}</div>${shown}</div>`;
-    return `<div class="ck-item" data-entry="${e.id}"><strong>${esc(e.label)}</strong>${e.needs_proof ? ' <span class="muted">needs proof</span>' : ''}
+    return `<div class="ck-item" data-entry="${e.id}"><strong>${esc(e.label)}</strong>${e.needs_proof ? ' <span class="muted">needs proof</span>' : ''}${e.link && e.link.startsWith('#/') ? ` <a href="${esc(e.link)}">Open</a>` : ''}
       <div class="ck-marks">${Object.keys(MARK).map((m) => `<label><input type="radio" name="mark-${e.id}" value="${m}"${e.mark === m ? ' checked' : ''}><span>${MARK[m]}</span></label>`).join('')}</div>
       <input data-mark="${e.mark || ''}" name="note-${e.id}" maxlength="300" aria-label="Reason or proof for ${esc(e.label)}" placeholder="${e.needs_proof ? 'Proof (figure or reference), or why not done' : 'Why, if partly or not done'}" value="${esc((e.mark === 'done' ? e.proof : e.reason) || '')}">
       ${e.late ? '<div class="muted">Marked late</div>' : ''}</div>`;

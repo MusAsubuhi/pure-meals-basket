@@ -14,7 +14,7 @@ def call(source, req):
         try:
             fn, args = req["fn"], req["args"] or {}
             if fn == "my_role": return {"data": db.one("select role from pmb.staff where user_id=%s", db.people[who])}
-            if not fn.startswith("ck_"): return {"data": [] if fn != "staff_dashboard" else {}}
+            if not fn.startswith(("ck_", "greet_")): return {"data": [] if fn != "staff_dashboard" else {}}
             names = ", ".join(f"{k} => %s" for k in args)
             return {"data": json.loads(json.dumps(db.as_(who, f"select pmb.{fn}({names})", list(args.values()))[0][0], default=str))}
         except Exception as e:
@@ -92,6 +92,16 @@ with sync_playwright() as p:
     mgr.locator("input[name=note]").first.fill("Unblock it first"); mgr.get_by_role("button", name="Send back").first.click()
     expect(mgr.get_by_text("Sent back, waiting for a correction")).to_be_visible()
     cook.reload(); expect(cook.get_by_text("Unblock it first")).to_be_visible()
+    db.con.execute(open(os.path.join(ROOT, "supabase/migrations/020_greetings.sql")).read()); db.now("2027-03-01T06:00:00Z")
+    desk = open_("desk", "/staff/greetings")
+    expect(desk.get_by_text("International Women's Day").first).to_be_visible()
+    desk.get_by_text("Who receives").click(); desk.locator("input[name=name]").fill("Amina"); desk.locator("input[name=email]").fill("a@x.com"); desk.locator("input[name=how]").fill("Asked at collection")
+    desk.get_by_role("button", name="Add", exact=True).click(); expect(desk.get_by_text("It goes to the 1 who agreed")).to_be_visible()
+    owner = open_("ben", "/staff/greetings"); owner.get_by_role("button", name="Approve").click()
+    expect(owner.get_by_text("Approved. Will send on")).to_be_visible(); shot(owner, "6-greetings")
+    tok = db.one("select token from pmb.greet_contacts")
+    anyone = open_("stranger", "/unsubscribe/" + str(tok)); anyone.get_by_role("button", name="Yes, stop them").click()
+    expect(anyone.get_by_text("You will not receive any more")).to_be_visible()
     br.close()
 
 assert not errors, errors
