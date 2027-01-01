@@ -19,7 +19,8 @@
   const ACCESS = {
     home: ['owner', 'manager', 'staff', 'cashier'], requests: ['owner', 'manager', 'staff'], orders: ['owner', 'manager', 'staff', 'cashier'],
     payments: ['owner', 'manager', 'staff', 'cashier'], catalogue: ['owner', 'manager'], zones: ['owner', 'manager'], settings: ['owner'], team: ['owner'],
-    kitchen: ['owner', 'manager', 'staff', 'cook'], deliveries: ['owner', 'manager', 'staff', 'driver'], desk: ['owner', 'manager']
+    kitchen: ['owner', 'manager', 'staff', 'cook'], deliveries: ['owner', 'manager', 'staff', 'driver'], desk: ['owner', 'manager'],
+    lists: ['owner', 'manager', 'staff', 'cashier', 'cook', 'driver'], check: ['owner', 'manager'], listsetup: ['owner']
   };
   const roleHome = (r) => (r === 'cook' ? '/staff/kitchen' : r === 'driver' ? '/staff/deliveries' : '/staff');
   const ROLE_INFO = {
@@ -33,7 +34,7 @@
 
   function staffNav(active) {
     const l = (h, t, k) => (ACCESS[k].includes(me.role) ? `<a href="#/staff/${h}" class="${active === k ? 'on' : ''}">${t}</a>` : '');
-    return `${l('', 'Today', 'home')}${l('desk', 'Follow-up', 'desk')}${l('requests', 'Requests', 'requests')}${l('orders', 'Orders', 'orders')}${l('payments', 'Payments', 'payments')}${l('kitchen', 'Kitchen', 'kitchen')}${l('deliveries', 'Deliveries', 'deliveries')}${l('catalogue', 'Catalogue', 'catalogue')}${l('zones', 'Delivery prices', 'zones')}${l('settings', 'Settings', 'settings')}${l('team', 'Team', 'team')}${PMB.IS_TEAM ? '' : `<a href="${PMB.customerSite}">Customer site</a>`}<button class="link" data-act="logout">Sign out (${esc((ROLE_INFO[me.role] || [me.role])[0])})</button>`;
+    return `${l('lists', 'Checklists', 'lists')}${l('check', 'Check', 'check')}${l('', 'Today', 'home')}${l('desk', 'Follow-up', 'desk')}${l('requests', 'Requests', 'requests')}${l('orders', 'Orders', 'orders')}${l('payments', 'Payments', 'payments')}${l('kitchen', 'Kitchen', 'kitchen')}${l('deliveries', 'Deliveries', 'deliveries')}${l('catalogue', 'Catalogue', 'catalogue')}${l('zones', 'Delivery prices', 'zones')}${l('settings', 'Settings', 'settings')}${l('team', 'Team', 'team')}${l('list-setup', 'Edit lists', 'listsetup')}${PMB.IS_TEAM ? '' : `<a href="${PMB.customerSite}">Customer site</a>`}<button class="link" data-act="logout">Sign out (${esc((ROLE_INFO[me.role] || [me.role])[0])})</button>`;
   }
   function wireLogout() { state.actions.logout = async () => { await sb.auth.signOut(); me = null; go('/staff'); }; }
 
@@ -58,7 +59,10 @@
     wireLogout();
     if (!(ACCESS[active] || []).includes(me.role)) { go(roleHome(me.role)); return; }
     await fn(() => staffNav(active));
+    // Checklists lead every landing screen, whatever the role.
+    if (['home', 'kitchen', 'deliveries'].includes(active) && PMB.checklistPanel) PMB.checklistPanel();
   }
+  PMB.staffGuard = guard;
 
   function loginPage(msg) {
     setPage(`<section class="card narrow"><h1>Team sign in</h1>${msg ? `<p class="note">${esc(msg)}</p>` : ''}

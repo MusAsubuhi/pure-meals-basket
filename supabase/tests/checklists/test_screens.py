@@ -1,0 +1,82 @@
+"""Click through the team screens at phone width against the real migration (local only).
+Run: python3 supabase/tests/checklists/test_screens.py [screenshot-folder]"""
+import os, sys, json, re, socket, threading, functools, http.server
+from playwright.sync_api import sync_playwright, expect
+src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_rules.py")).read()
+exec(src.split("fails = 0")[0])
+OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/pmbshots"; os.makedirs(OUT, exist_ok=True)
+db = DB(); db.now("2027-01-04T06:00:00Z")
+lock = threading.Lock()
+
+def call(source, req):
+    who = source["context"].who
+    with lock:
+        try:
+            fn, args = req["fn"], req["args"] or {}
+            if fn == "my_role": return {"data": db.one("select role from pmb.staff where user_id=%s", db.people[who])}
+            if not fn.startswith("ck_"): return {"data": [] if fn != "staff_dashboard" else {}}
+            names = ", ".join(f"{k} => %s" for k in args)
+            return {"data": json.loads(json.dumps(db.as_(who, f"select pmb.{fn}({names})", list(args.values()))[0][0], default=str))}
+        except Exception as e:
+            return {"error": {"message": str(e).split("\n")[0]}}
+
+FAKE = """var supabase={createClient:function(){
+ function q(){var o={then:function(r,j){return Promise.resolve({data:[],error:null}).then(r,j)}};['select','in','eq','order','limit','is','not','or','gte','lte','neq'].forEach(function(n){o[n]=function(){return o}});return o}
+ return{from:q,rpc:async function(fn,args){var r=await window.__db({fn:fn,args:args});return{data:r.data===undefined?null:r.data,error:r.error||null}},
+ functions:{invoke:async function(){return{data:null,error:null}}},
+ auth:{getSession:async function(){var u=await window.__me();return{data:{session:u?{user:u}:null}}},onAuthStateChange:function(){return{data:{subscription:{unsubscribe:function(){}}}}},getUser:async function(){var u=await window.__me();return{data:{user:u}}},signOut:async function(){}}}}};"""
+
+class Site(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), functools.partial(Site, directory=ROOT))
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+BASE = f"http://127.0.0.1:{port}/app.html"; errors = []
+
+with sync_playwright() as p:
+    br = p.chromium.launch()
+    def open_(who, path):
+        ctx = br.new_context(viewport={"width": 390, "height": 844}); ctx.who = who
+        ctx.expose_binding("__db", call)
+        ctx.expose_function("__me", lambda: {"id": db.people[who], "email": f"{who}@x.test", "user_metadata": {}})
+        ctx.route("**/js/supabase.js*", lambda r: r.fulfill(body=FAKE, content_type="text/javascript"))
+        ctx.route(re.compile(r"https://(fonts|challenges)\..*"), lambda r: r.abort())
+        pg = ctx.new_page(); pg.on("pageerror", lambda e: errors.append(str(e))); pg.on("dialog", lambda d: d.accept("Not needed"))
+        pg.goto(BASE + "#" + path); return pg
+    def shot(pg, name):
+        over = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        assert over <= 1, f"{name}: {over}px wider than the screen"
+        pg.screenshot(path=f"{OUT}/{name}.png", full_page=True)
+
+    boss = open_("ann", "/staff/list-setup")
+    boss.locator("input[name=day]").first.fill("2027-01-04"); boss.get_by_role("button", name="Save start date").click()
+    expect(boss.get_by_text("Checklists run from")).to_be_visible(); shot(boss, "1-setup")
+
+    cook = open_("cook", "/staff/kitchen")
+    expect(cook.get_by_text("Your checklists")).to_be_visible(); shot(cook, "2-kitchen")
+    cook.get_by_role("link", name="Open").click()
+    items = cook.locator("details[open] [data-entry]")
+    expect(items.first).to_be_visible()
+    items.nth(0).get_by_text("Done", exact=True).click()
+    items.nth(1).get_by_text("Partly", exact=True).click()
+    items.nth(2).locator("input[name^=note]").fill("half typed")
+    cook.get_by_role("button", name="Send for checking").first.click()
+    expect(cook.get_by_role("status")).to_contain_text("reason")
+    assert items.nth(1).get_by_role("radio", name="Partly").is_checked(), "the choice was lost"
+    assert items.nth(2).locator("input[name^=note]").input_value() == "half typed", "typing was lost"
+    items.nth(1).locator("input[name^=note]").fill("Sink still blocked")
+    items.nth(2).get_by_text("Done", exact=True).click()
+    shot(cook, "3-cook-marking")
+    cook.get_by_role("button", name="Send for checking").first.click()
+    expect(cook.get_by_text("Waiting to be signed").first).to_be_visible(); shot(cook, "4-cook-sent")
+
+    mgr = open_("mary", "/staff/check")
+    expect(mgr.get_by_text("Sink still blocked")).to_be_visible(); shot(mgr, "5-check")
+    mgr.locator("input[name=note]").first.fill("Unblock it first"); mgr.get_by_role("button", name="Send back").first.click()
+    expect(mgr.get_by_text("Sent back, waiting for a correction")).to_be_visible()
+    cook.reload(); expect(cook.get_by_text("Unblock it first")).to_be_visible()
+    br.close()
+
+assert not errors, errors
+print("screens passed; screenshots in", OUT)
+srv.shutdown(); db.close()
