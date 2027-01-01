@@ -20,7 +20,12 @@ Deno.serve(async (req) => {
   if (!key) { console.error("BREVO_API_KEY is not set"); return new Response("Email is not set up", { status: 503 }); }
 
   const out = await deliver(got.data ?? [], today, {
-    claim: async (id: string) => !(await db.from("ck_mail").insert({ user_id: id, day: today })).error,
+    claim: async (id: string) => {
+      const { error } = await db.from("ck_mail").insert({ user_id: id, day: today });
+      // Only "already there" means already sent; anything else is a fault to be reported.
+      if (error && error.code !== "23505") throw error;
+      return !error;
+    },
     release: async (id: string) => { await db.from("ck_mail").delete().eq("user_id", id).eq("day", today); },
     send: async (row: { email: string; name: string }, m: { subject: string; html: string; text: string }) => {
       const r = await fetch("https://api.brevo.com/v3/smtp/email", {

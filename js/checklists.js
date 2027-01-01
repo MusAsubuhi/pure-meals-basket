@@ -1,6 +1,19 @@
 // Team checklists: my lists, checking, and the owner's editor. Every rule is enforced by the database (pmb.ck_*).
 (function () {
-  const { esc, rpc, toast, route, setPage, state, fieldVal, confirmBox, render } = PMB;
+  const { esc, rpc, toast, route, setPage, state, fieldVal } = PMB;
+  // Redraw without losing what is ticked or typed, or which cards are open, elsewhere on the page.
+  async function render() {
+    const app = document.getElementById('app');
+    const ticked = [...app.querySelectorAll('[data-entry] input:checked')].map((i) => [i.name, i.value]);
+    const typed = [...app.querySelectorAll('[data-entry] input[name^=note]')].map((i) => [i.name, i.value]);
+    const open = [...app.querySelectorAll('details')].map((d) => d.open);
+    const y = window.scrollY;
+    await PMB.render();
+    ticked.forEach(([n, v]) => { const i = app.querySelector(`input[name="${n}"][value="${v}"]`); if (i) i.checked = true; });
+    typed.forEach(([n, v]) => { const i = app.querySelector(`input[name="${n}"]`); if (i) i.value = v; });
+    app.querySelectorAll('details').forEach((d, k) => { if (k < open.length) d.open = open[k]; });
+    window.scrollTo(0, y);
+  }
   const CYCLE = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', quarterly: 'Quarterly', half_yearly: 'Half-yearly', yearly: 'Yearly' };
   const MARK = { done: 'Done', partly: 'Partly', not_done: 'Not done' };
   const ROLE = { owner: 'Owner', manager: 'Manager', staff: 'Front desk', cashier: 'Cashier', cook: 'Cook', driver: 'Driver' };
@@ -28,7 +41,7 @@
     if (!editable(l)) return `<div class="ck-item"><strong>${esc(e.label)}</strong><div>${MARK[e.mark] || 'Not marked'}</div>${shown}</div>`;
     return `<div class="ck-item" data-entry="${e.id}"><strong>${esc(e.label)}</strong>${e.needs_proof ? ' <span class="muted">needs proof</span>' : ''}
       <div class="ck-marks">${Object.keys(MARK).map((m) => `<label><input type="radio" name="mark-${e.id}" value="${m}"${e.mark === m ? ' checked' : ''}><span>${MARK[m]}</span></label>`).join('')}</div>
-      <input name="note-${e.id}" maxlength="300" aria-label="Reason or proof for ${esc(e.label)}" placeholder="${e.needs_proof ? 'Proof (figure or reference), or why not done' : 'Why, if partly or not done'}" value="${esc((e.mark === 'done' ? e.proof : e.reason) || '')}">
+      <input data-mark="${e.mark || ''}" name="note-${e.id}" maxlength="300" aria-label="Reason or proof for ${esc(e.label)}" placeholder="${e.needs_proof ? 'Proof (figure or reference), or why not done' : 'Why, if partly or not done'}" value="${esc((e.mark === 'done' ? e.proof : e.reason) || '')}">
       ${e.late ? '<div class="muted">Marked late</div>' : ''}</div>`;
   }
 
@@ -50,7 +63,10 @@
       for (const box of form.querySelectorAll('[data-entry]')) {
         const id = box.dataset.entry;
         const picked = box.querySelector('input[type=radio]:checked');
-        const note = box.querySelector(`[name="note-${id}"]`).value.trim();
+        const field = box.querySelector(`[name="note-${id}"]`);
+        let note = field.value.trim();
+        // A saved reason left in the box must not turn into proof when the answer changes to Done.
+        if (picked && picked.value === 'done' && field.dataset.mark && field.dataset.mark !== 'done' && note === field.defaultValue.trim()) note = '';
         if (!picked) { if (note) refused = refused || 'Choose Done, Partly or Not done where you wrote a note'; continue; }
         const mark = picked.value;
         try { await rpc('ck_mark', { p_entry: id, p_mark: mark, p_reason: mark === 'done' ? null : note, p_proof: mark === 'done' ? note || null : null }); }
@@ -113,13 +129,16 @@
     try {
       const d = await rpc('ck_today');
       if (!d.on) return;
-      const left = d.lists.filter((l) => editable(l) && (l.due_on <= d.today || l.state === 'sent_back')).reduce((n, l) => n + l.entries.filter((e) => !e.mark).length, 0);
+      const now = d.lists.filter((l) => editable(l) && (l.due_on <= d.today || l.state === 'sent_back'));
+      const left = now.reduce((n, l) => n + l.entries.filter((e) => !e.mark).length, 0);
+      // Marked but never sent still counts as not done.
+      const unsent = now.filter((l) => done(l) === l.entries.length).length;
       const q = d.checker ? await rpc('ck_queue') : null;
       const sign = q ? q.to_sign.length + q.friday.length : 0;
       const app = document.getElementById('app');
-      if (!/^#\/staff(\/(kitchen|deliveries))?$/.test(location.hash) || app.querySelector('#ck-home')) return;
+      if (!/^#\/staff\/?(kitchen|deliveries)?$/.test(location.hash) || app.querySelector('#ck-home')) return;
       app.insertAdjacentHTML('afterbegin', `<section class="card" id="ck-home"><strong>Your checklists</strong> &middot; <a href="#/staff/lists">Open</a>
-        <div>${left ? left + (left === 1 ? ' item' : ' items') + ' to mark by today' : 'Nothing left to mark today'}${sign ? ` &middot; <a href="#/staff/check">${sign} ${sign === 1 ? 'list' : 'lists'} to sign or review</a>` : ''}</div></section>`);
+        <div>${[left ? left + (left === 1 ? ' item' : ' items') + ' to mark by today' : '', unsent ? unsent + (unsent === 1 ? ' list' : ' lists') + ' ready to send' : ''].filter(Boolean).join(', ') || 'Nothing left to mark today'}${sign ? ` &middot; <a href="#/staff/check">${sign} ${sign === 1 ? 'list' : 'lists'} to sign or review</a>` : ''}</div></section>`);
     } catch (e) { /* the screen below still works */ }
   };
 })();

@@ -24,7 +24,10 @@ export async function deliver(rows, today, { claim, send, release }) {
   let sent = 0, failed = 0;
   for (const row of rows) {
     const m = compose(row, today);
-    if (!m || !(await claim(row.user_id))) continue;
+    if (!m) continue;
+    let mine = false;
+    try { mine = await claim(row.user_id); } catch (e) { console.error(e); failed++; continue; }
+    if (!mine) continue;
     let ok = false;
     try { ok = await send(row, m); } catch { ok = false; }
     if (ok) sent++; else { failed++; await release(row.user_id); }

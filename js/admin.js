@@ -99,7 +99,7 @@
     };
   });
 
-  route(/^\/staff$/, () => guard('home', async (nav) => {
+  route(/^\/staff\/?$/, () => guard('home', async (nav) => {
     const d = await rpc('staff_dashboard');
     const [reqs, pays] = await Promise.all([
       q(sb.from('requests').select('id,reference,status,submitted_at,event_date,customers(name)').in('status', ['SUBMITTED', 'UNDER_REVIEW', 'NEEDS_INFORMATION']).order('submitted_at', { ascending: false }).limit(8)),

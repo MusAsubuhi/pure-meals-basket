@@ -67,11 +67,28 @@ with sync_playwright() as p:
     items.nth(1).locator("input[name^=note]").fill("Sink still blocked")
     items.nth(2).get_by_text("Done", exact=True).click()
     shot(cook, "3-cook-marking")
+    # saving one list keeps ticks and typing in the others
+    weekly = cook.locator("details[open]").nth(1)
+    weekly.locator("[data-entry]").first.get_by_text("Not done", exact=True).click()
+    weekly.locator("[data-entry]").first.locator("input[name^=note]").fill("Gas ran out")
+    cook.locator("details[open]").first.get_by_role("button", name="Save").click()
+    expect(cook.get_by_role("status")).to_contain_text("Saved")
+    cook.wait_for_timeout(400)
+    assert weekly.locator("[data-entry]").first.get_by_role("radio", name="Not done").is_checked(), "the weekly tick was wiped"
+    assert weekly.locator("[data-entry]").first.locator("input[name^=note]").input_value() == "Gas ran out"
+    # a list marked but never sent is not "nothing left"
+    cook.goto(BASE + "#/staff/kitchen"); expect(cook.locator("#ck-home")).to_contain_text("ready to send")
+    cook.goto(BASE + "#/staff/lists"); expect(cook.locator("details[open] [data-entry]").first).to_be_visible()
+    items = cook.locator("details[open] [data-entry]")
+    # switching a reason to Done does not turn the reason into proof
+    items.nth(1).get_by_text("Done", exact=True).click()
+    boss.goto(BASE + "#/staff/"); expect(boss.locator("#ck-home")).to_be_visible()
     cook.get_by_role("button", name="Send for checking").first.click()
     expect(cook.get_by_text("Waiting to be signed").first).to_be_visible(); shot(cook, "4-cook-sent")
+    assert db.one("select proof from pmb.ck_entries where label='Clean kitchen' and mark='done'") is None, "a reason was stored as proof"
 
     mgr = open_("mary", "/staff/check")
-    expect(mgr.get_by_text("Sink still blocked")).to_be_visible(); shot(mgr, "5-check")
+    expect(mgr.get_by_text("Cook, daily")).to_be_visible(); shot(mgr, "5-check")
     mgr.locator("input[name=note]").first.fill("Unblock it first"); mgr.get_by_role("button", name="Send back").first.click()
     expect(mgr.get_by_text("Sent back, waiting for a correction")).to_be_visible()
     cook.reload(); expect(cook.get_by_text("Unblock it first")).to_be_visible()

@@ -148,6 +148,11 @@ begin
   select case when bool_or(e.role = 'owner') then 'owner' when bool_or(e.role = 'manager') then 'manager' else min(e.role) end into r
     from pmb.ck_entries e where e.list_id = p_list;
   if r is null then return; end if;
+  -- money lists: the manager or an owner, so both are told when one is waiting
+  if r = 'cashier' and exists (select 1 from pmb.staff where role in ('manager','owner') and active and user_id <> me) then
+    return query select user_id from pmb.staff where role in ('manager','owner') and active and user_id <> me;
+    return;
+  end if;
   r := case when r = 'owner' then 'owner' else pmb.ck_checker_of(r) end;
   while r is not null loop
     return query select user_id from pmb.staff where role = r and active and user_id <> me;
@@ -234,7 +239,7 @@ begin
   with x as (
     select l as row, l.user_id = uid as mine, l.state, l.due_on,
       uid in (select pmb.ck_checkers(l.id)) as checks, not exists (select 1 from pmb.ck_checkers(l.id)) as top
-    from pmb.ck_lists l where l.state = 'submitted' or (l.state = 'open' and l.due_on < t and l.due_on >= t - 45) or l.state = 'sent_back')
+    from pmb.ck_lists l where l.state = 'submitted' or (pmb.ck_active(l.user_id) and ((l.state = 'open' and l.due_on < t and l.due_on >= t - 45) or l.state = 'sent_back')))
   select jsonb_build_object(
     'to_sign', coalesce(jsonb_agg(pmb.ck_list_json(x.row) order by x.due_on) filter (where state = 'submitted' and not mine and (checks or (top and own))), '[]'::jsonb),
     'missed', coalesce(jsonb_agg(pmb.ck_list_json(x.row) order by x.due_on) filter (where state = 'open' and not mine and (checks or own)), '[]'::jsonb),

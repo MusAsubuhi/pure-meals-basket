@@ -32,3 +32,8 @@ test("a long backlog is counted, not listed", () => {
   const m = compose({ name: "A", due: Array.from({ length: 20 }, () => ({ cycle: "daily", due_on: "2027-01-04", left: 1, state: "open" })), to_sign: 0, review: 0, missed: Array.from({ length: 30 }, () => ({ name: "B", cycle: "daily", due_on: "2027-01-02" })) }, "2027-01-05");
   assert.ok(m.text.includes("and 14 more") && m.text.includes("and 22 more"));
 });
+test("a claim that errors is counted as a failure, not as already sent", async () => {
+  const rows = ["a", "b"].map((id) => ({ ...row, user_id: id }));
+  const out = await deliver(rows, "2027-01-04", { claim: async (id) => { if (id === "a") throw new Error("db down"); return true; }, release: async () => {}, send: async () => true });
+  assert.deepEqual(out, { sent: 1, failed: 1 });
+});
